@@ -4,13 +4,11 @@
 .dockerignore
 .idea
 .vscode
-.DS_Store
-.env
-.env.*
-!.env.example
+**/.DS_Store
+.env*
 .pytest_cache
-__pycache__
-*.pyc
+**/__pycache__
+**/*.pyc
 venv
 .venv
 instance

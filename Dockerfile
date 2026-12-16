@@ -18,4 +18,4 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "flask db upgrade && exec gunicorn app:app --bind 0.0.0.0:${PORT} --workers 2 --timeout 60 --graceful-timeout 20 --access-logfile - --error-logfile -"]
+CMD ["sh", "-c", "flask db upgrade && exec gunicorn app:app --bind 0.0.0.0:${PORT} --workers 1 --threads 8 --timeout 60 --graceful-timeout 8 --access-logfile - --error-logfile -"]
