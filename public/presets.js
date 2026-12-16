@@ -49,6 +49,7 @@ window.initPresetManager = function ({ onChange } = {}) {
             label.appendChild(strong);
 
             const actions = document.createElement('div');
+            actions.className = 'preset-actions';
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.className = 'edit-preset-btn';

@@ -35,7 +35,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const height = value('height');
         const weight = value('weight');
         if (height) payload.height = height;
-        if (weight) payload.weight = parseFloat(weight);
+        if (weight) {
+            payload.weight = Number(weight);
+            payload.date = api.today();
+        }
         if (codeRequired) payload.signup_code = codeInput.value.trim();
 
         if (!payload.first_name || !payload.last_name || !payload.email) {
@@ -44,6 +47,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (payload.password.length < 8) {
             showMessage('Password must be at least 8 characters.');
+            return;
+        }
+        if (weight && (!Number.isFinite(payload.weight) || payload.weight <= 0)) {
+            showMessage('Body weight must be more than 0, or leave it empty.');
             return;
         }
         if (codeRequired && !payload.signup_code) {

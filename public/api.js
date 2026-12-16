@@ -16,6 +16,8 @@
     }
 
     let redirecting = false;
+    let loggingOut = false;
+    const inFlight = new Set();
 
     function goToLogin() {
         if (redirecting) return;
@@ -23,26 +25,45 @@
         setTimeout(() => { window.location.href = '/login'; }, 0);
     }
 
+    function never() {
+        return new Promise(() => {});
+    }
+
+    function beginLogout() {
+        loggingOut = true;
+        inFlight.forEach(controller => controller.abort());
+        inFlight.clear();
+    }
+
     async function request(method, url, body, options = {}) {
+        if (loggingOut && !options.duringLogout) return never();
+        const controller = new AbortController();
         const init = {
             method,
             credentials: 'same-origin',
-            headers: { 'Accept': 'application/json' }
+            headers: { 'Accept': 'application/json' },
+            signal: controller.signal
         };
         if (body !== undefined) {
             init.headers['Content-Type'] = 'application/json';
             init.body = JSON.stringify(body);
         }
 
+        if (!options.duringLogout) inFlight.add(controller);
         let response;
+        let text;
         try {
             response = await fetch(url, init);
+            text = await response.text();
         } catch (e) {
+            if (controller.signal.aborted || loggingOut) return never();
             throw new ApiError('Could not reach the server. Check your connection and try again.', 0, null);
+        } finally {
+            inFlight.delete(controller);
         }
+        if (loggingOut && !options.duringLogout) return never();
 
         let data = null;
-        const text = await response.text();
         if (text) {
             try { data = JSON.parse(text); } catch (e) { data = null; }
         }
@@ -62,6 +83,13 @@
     function today() {
         const d = new Date();
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatDate(iso, shortYear = false) {
+        const parts = String(iso || '').split('-');
+        if (parts.length !== 3) return String(iso || '');
+        const [y, m, d] = parts;
+        return `${m}/${d}/${shortYear ? y.slice(-2) : y}`;
     }
 
     let toastTimer = null;
@@ -88,7 +116,9 @@
         ApiError,
         escapeHtml,
         today,
+        formatDate,
         toast,
+        beginLogout,
         onAuthPage
     };
 })();

@@ -196,7 +196,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const data = await api.get(`/api/exercises/last?name=${encodeURIComponent(trimmed)}`);
             if (block.dataset.lookedUp !== trimmed) return;
             const sets = (data.sets || []).map(s => `${s.weight}×${s.reps}`).join(', ');
-            let text = `Last (${data.date}): ${sets}`;
+            let text = `Last (${api.formatDate(data.date)}): ${sets}`;
             if (data.suggestion !== undefined && data.suggestion !== null) {
                 text += ` · Try ${data.suggestion}`;
                 block.dataset.suggestion = String(data.suggestion);
@@ -324,7 +324,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (form) {
-        form.addEventListener('input', saveDraft);
+        form.addEventListener('input', (e) => {
+            if (e.target && e.target.classList) e.target.classList.remove('input-invalid');
+            saveDraft();
+        });
         form.addEventListener('change', saveDraft);
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -333,6 +336,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const sets = [];
             const problems = [];
+            const badReps = [];
+            const badWeight = [];
             document.querySelectorAll('.exercise-block').forEach(block => {
                 const nameEl = block.querySelector('.ex-name');
                 const name = nameEl.value.trim();
@@ -340,7 +345,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 block.querySelectorAll('.set-group').forEach(row => {
                     const w = row.querySelector('.set-weight');
                     const r = row.querySelector('.set-reps');
-                    if (w.value === '' && r.value === '') return;
+                    const wBad = w.validity && w.validity.badInput;
+                    const rBad = r.validity && r.validity.badInput;
+                    if (w.value === '' && r.value === '' && !wBad && !rBad) return;
                     if (w.value === '' || r.value === '' || !name) {
                         if (w.value === '') w.classList.add('input-invalid');
                         if (r.value === '') r.classList.add('input-invalid');
@@ -348,13 +355,35 @@ document.addEventListener('DOMContentLoaded', async () => {
                         problems.push(row);
                         return;
                     }
-                    sets.push({ name, set: setNumber++, weight: parseFloat(w.value), reps: parseInt(r.value, 10) });
+                    const weight = Number(w.value);
+                    const reps = Number(r.value);
+                    if (!Number.isFinite(weight) || weight < 0) {
+                        w.classList.add('input-invalid');
+                        badWeight.push(row);
+                        return;
+                    }
+                    if (!Number.isInteger(reps) || reps < 0) {
+                        r.classList.add('input-invalid');
+                        badReps.push(row);
+                        return;
+                    }
+                    sets.push({ name, set: setNumber++, weight, reps });
                 });
             });
 
             if (problems.length) {
                 setFormMessage('Some sets are missing a weight, reps, or exercise name.');
                 problems[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (badWeight.length) {
+                setFormMessage('Weight can’t be negative.');
+                badWeight[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (badReps.length) {
+                setFormMessage('Reps must be a whole number, like 8.');
+                badReps[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
             }
             if (sets.length === 0) {
@@ -396,6 +425,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraftNow(); });
     window.addEventListener('pagehide', saveDraftNow);
 
+    function setTimerSpace(on) {
+        const body = document.body;
+        if (body.classList.contains('timer-active') === on) return;
+        const anchor = document.querySelector('main') || body;
+        const before = anchor.getBoundingClientRect().top;
+        const scrolled = window.scrollY > 0;
+        body.classList.toggle('timer-active', on);
+        if (scrolled) {
+            const delta = anchor.getBoundingClientRect().top - before;
+            if (delta) window.scrollBy(0, delta);
+        }
+    }
+
     function startTimer(duration) {
         const endAt = Date.now() + duration * 1000;
         localStorage.setItem(TIMER_KEY, String(endAt));
@@ -407,6 +449,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (countdownInterval) clearInterval(countdownInterval);
         timerDisplay.classList.remove('timer-display-hide', 'timer-display-done');
         timerDisplay.classList.add('timer-display-show');
+        setTimerSpace(true);
 
         const tick = () => {
             const remaining = Math.ceil((endAt - Date.now()) / 1000);
@@ -417,8 +460,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 timerDisplay.classList.add('timer-display-done');
                 if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
                 setTimeout(() => {
+                    if (localStorage.getItem(TIMER_KEY)) return;
                     timerDisplay.classList.remove('timer-display-show', 'timer-display-done');
                     timerDisplay.classList.add('timer-display-hide');
+                    setTimerSpace(false);
                 }, 3000);
                 return;
             }
@@ -437,6 +482,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             timerDisplay.classList.remove('timer-display-show', 'timer-display-done');
             timerDisplay.classList.add('timer-display-hide');
         }
+        setTimerSpace(false);
     }
 
     document.querySelectorAll('.timer-btn').forEach(button => {
@@ -447,7 +493,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             startTimer(lastUsedDuration);
         });
     });
-    if (timerDisplay) timerDisplay.addEventListener('click', stopTimer);
+    if (timerDisplay) {
+        timerDisplay.addEventListener('click', stopTimer);
+        timerDisplay.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                stopTimer();
+            }
+        });
+    }
 
     const savedTimerEnd = parseInt(localStorage.getItem(TIMER_KEY));
     if (savedTimerEnd && savedTimerEnd > Date.now()) runTimer(savedTimerEnd);
