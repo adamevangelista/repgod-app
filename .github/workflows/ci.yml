@@ -87,8 +87,8 @@ jobs:
           printf '%s\n' "$ORACLE_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$ORACLE_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-            "$ORACLE_USER@$ORACLE_HOST" update
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$ORACLE_USER@$ORACLE_HOST" "deploy $GITHUB_SHA"
       - name: Check the live site
         if: steps.settings.outputs.configured == 'true'
         env:
