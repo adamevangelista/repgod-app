@@ -18,3 +18,4 @@ tests
 requirements-dev.txt
 README.md
 Dockerfile
+deploy
