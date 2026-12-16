@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RepGod - Log Workout</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="RepGod">
@@ -14,7 +13,8 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
-<body>
+<body class="log-page">
+<script src="api.js"></script>
 <script src="auth.js"></script>
 <datalist id="exercise-list-data"></datalist>
 
@@ -24,37 +24,37 @@
         <div class="user-info">
             <span id="welcome-message"></span>
             <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
-            <button id="logout-btn" class="btn-tertiary">Logout</button>
+            <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
         </div>
     </div>
     <p>Log today's workout.</p>
     <a href="/dashboard" class="nav-link">&larr; Back to Dashboard</a>
 
     <div class="form-group">
-        <label>Load Custom Preset:</label>
-        <select id="preset-selector" style="width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #ddd;">
+        <label for="preset-selector">Load a Preset</label>
+        <select id="preset-selector">
             <option value="">-- Select a Preset --</option>
         </select>
     </div>
 
     <div class="form-group">
-        <label>Rest Timer:</label>
+        <label>Rest Timer</label>
         <div class="timer-container">
-            <button class="btn-secondary timer-btn" data-time="60">60s</button>
-            <button class="btn-secondary timer-btn" data-time="90">90s</button>
-            <button class="btn-secondary timer-btn" data-time="120">2m</button>
-            <button class="btn-secondary timer-btn" data-time="180">3m</button>
+            <button type="button" class="btn-secondary timer-btn" data-time="60">60s</button>
+            <button type="button" class="btn-secondary timer-btn" data-time="90">90s</button>
+            <button type="button" class="btn-secondary timer-btn" data-time="120">2m</button>
+            <button type="button" class="btn-secondary timer-btn" data-time="180">3m</button>
         </div>
     </div>
 
-    <form id="workout-form">
+    <form id="workout-form" novalidate>
         <div class="form-group">
             <label for="workout-title">Workout Title</label>
-            <input type="text" id="workout-title" placeholder="e.g., Back/Arms" required>
+            <input type="text" id="workout-title" placeholder="e.g., Back/Arms" autocapitalize="words">
         </div>
         <div class="form-group">
             <label for="workout-date">Date</label>
-            <input type="date" id="workout-date" required>
+            <input type="date" id="workout-date">
         </div>
         <hr>
         <div id="exercises-container"></div>
@@ -62,7 +62,8 @@
             + Add Exercise Manually
         </button>
         <hr>
-        <button type="submit" class="btn-primary">
+        <div id="form-message" class="form-message" role="alert"></div>
+        <button type="submit" class="btn-primary" id="save-workout-btn">
             Save Workout
         </button>
     </form>
@@ -70,15 +71,15 @@
 
 <div id="timer-display" class="timer-display-hide">0:00</div>
 
-<button id="settings-fab" title="Settings">
-    <i class="fa-solid fa-gear"></i>
+<button id="settings-fab" type="button" title="Settings" aria-label="Settings">
+    <svg class="fab-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
 </button>
 
 <div id="settings-modal" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
             <h3>Settings</h3>
-            <button id="close-modal-btn">&times;</button>
+            <button id="close-modal-btn" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
             <h4>Manage Custom Presets</h4>
@@ -87,8 +88,8 @@
                 <input type="hidden" id="edit-preset-id">
                 <input type="text" id="new-preset-name" placeholder="Preset Name (e.g. Leg Day)">
                 <textarea id="new-preset-exercises" placeholder="Exercises (comma separated)&#10;e.g. Squat, Leg Press, Lunges" rows="3"></textarea>
-                <button id="create-preset-btn" class="btn-secondary" style="width:100%; margin-top:5px;">Create Preset</button>
-                <button id="cancel-edit-btn" class="btn-tertiary" style="width:100%; display:none; margin-top:5px;">Cancel Edit</button>
+                <button id="create-preset-btn" type="button" class="btn-secondary" style="width:100%; margin-top:5px;">Create Preset</button>
+                <button id="cancel-edit-btn" type="button" class="btn-tertiary" style="width:100%; display:none; margin-top:5px;">Cancel Edit</button>
             </div>
 
             <div id="existing-presets-list"></div>
@@ -96,6 +97,7 @@
     </div>
 </div>
 
+<script src="presets.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
