@@ -14,88 +14,57 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
-<main>
+<script src="api.js"></script>
+<script src="auth.js"></script>
+<main class="auth-main">
     <h1>RepGod Sign Up</h1>
     <p>Create your profile.</p>
 
-    <form id="signup-form">
-        <div class="name-row" style="display: flex; gap: 10px;">
+    <form id="signup-form" novalidate>
+        <div class="form-row">
             <div class="form-group">
                 <label for="fname">First Name</label>
-                <input type="text" id="fname" required>
+                <input type="text" id="fname" autocomplete="given-name" required>
             </div>
             <div class="form-group">
                 <label for="lname">Last Name</label>
-                <input type="text" id="lname" required>
+                <input type="text" id="lname" autocomplete="family-name" required>
             </div>
         </div>
 
-        <div class="name-row" style="display: flex; gap: 10px;">
+        <div class="form-row">
             <div class="form-group">
-                <label for="height">Height (e.g., 5'10)</label>
-                <input type="text" id="height" required>
+                <label for="height">Height <span class="optional">(optional)</span></label>
+                <input type="text" id="height" placeholder="e.g., 5'10">
             </div>
             <div class="form-group">
-                <label for="weight">Weight (lbs)</label>
-                <input type="number" id="weight" step="0.1" required>
+                <label for="weight">Weight, lbs <span class="optional">(optional)</span></label>
+                <input type="number" id="weight" step="0.1" min="0" inputmode="decimal">
             </div>
         </div>
 
         <div class="form-group">
             <label for="email">Email</label>
-            <input type="text" id="email" required>
+            <input type="email" id="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required>
         </div>
         <div class="form-group">
             <label for="password">Password</label>
-            <input type="password" id="password" required>
+            <input type="password" id="password" autocomplete="new-password" minlength="8" required>
+            <small class="field-hint">At least 8 characters.</small>
         </div>
-        <button type="submit" class="btn-primary">Sign Up</button>
+        <div class="form-group" id="signup-code-group" hidden>
+            <label for="signup-code">Signup Code</label>
+            <input type="text" id="signup-code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <small class="field-hint">Ask whoever shared RepGod with you.</small>
+        </div>
+        <div id="message-area" class="form-message" role="alert"></div>
+        <button type="submit" class="btn-primary" id="signup-btn">Sign Up</button>
     </form>
 
-    <p style="text-align: center; margin-top: 20px;">
+    <p class="auth-switch">
         Already have an account? <a href="/login" class="nav-link">Login here</a>
     </p>
-    <div id="message-area"></div>
 </main>
-
-<script>
-    const form = document.getElementById('signup-form');
-    const messageArea = document.getElementById('message-area');
-
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-
-        const payload = {
-            first_name: document.getElementById('fname').value,
-            last_name: document.getElementById('lname').value,
-            height: document.getElementById('height').value,
-            weight: document.getElementById('weight').value,
-            email: document.getElementById('email').value,
-            password: document.getElementById('password').value
-        };
-
-        try {
-            const response = await fetch('/api/signup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const result = await response.json();
-
-            if (response.ok) {
-                messageArea.textContent = 'Profile created! Redirecting to login...';
-                messageArea.className = 'success';
-                setTimeout(() => window.location.href = '/login', 1500);
-            } else {
-                messageArea.textContent = result.error;
-                messageArea.className = 'error';
-            }
-        } catch (error) {
-            messageArea.textContent = 'Error connecting to server';
-            messageArea.className = 'error';
-        }
-    });
-</script>
+<script src="signup.js"></script>
 </body>
 </html>
