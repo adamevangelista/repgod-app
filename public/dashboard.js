@@ -22,9 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (saveWeightBtn) {
         saveWeightBtn.addEventListener('click', async () => {
-            const weight = parseFloat(weightInput.value);
-            if (!weight || weight <= 0) {
+            const raw = weightInput.value.trim();
+            const badInput = weightInput.validity && weightInput.validity.badInput;
+            if (raw === '' && !badInput) {
                 api.toast('Enter your body weight first.', 'error');
+                return;
+            }
+            const weight = Number(raw);
+            if (badInput || !Number.isFinite(weight) || weight <= 0) {
+                api.toast('Body weight must be more than 0.', 'error');
                 return;
             }
             try {
