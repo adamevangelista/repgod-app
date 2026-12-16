@@ -130,20 +130,20 @@ If you own a domain instead, add an **A record** pointing to the server's public
 Oracle blocks web traffic at the network level until you allow it.
 
 1. On the instance page, click the **subnet** name, then open its **Security** tab (older consoles: **Security Lists**). Click the **Default Security List**.
-2. Click **Add Ingress Rules** and add:
-   - **Source CIDR:** `0.0.0.0/0`, **IP Protocol:** TCP, **Destination Port Range:** `80,443`
-3. Click **Add Ingress Rules** again, for HTTP/3 (optional):
-   - **Source CIDR:** `0.0.0.0/0`, **IP Protocol:** UDP, **Destination Port Range:** `443`
+2. Click **Add Ingress Rules** and add a rule:
+   - **Source CIDR:** `0.0.0.0/0`, **IP Protocol:** TCP, **Destination Port Range:** `80`
+3. Add a second rule the same way with **Destination Port Range** `443`.
+4. Optional, for faster HTTP/3: a third rule with **IP Protocol** UDP and **Destination Port Range** `443`.
 
 The server has a second firewall of its own. The setup script opens that one for you.
 
 ### 6. Run the setup script on the server
 
-On your computer, log in to the server, replacing the key file name and IP address:
+On your computer, log in to the server. Use the exact name of the key file you saved in step 4 and your server's IP address:
 
 ```bash
-chmod 400 ~/Downloads/ssh-key-*.key
-ssh -i ~/Downloads/ssh-key-*.key ubuntu@YOUR.SERVER.IP
+chmod 400 ~/Downloads/ssh-key-2026-12-16.key
+ssh -i ~/Downloads/ssh-key-2026-12-16.key ubuntu@YOUR.SERVER.IP
 ```
 
 Then, on the server:
@@ -167,9 +167,11 @@ Then it:
 4. saves your settings in `/opt/repgod/.env` with a new random `SECRET_KEY`
 5. builds the app and starts it with HTTPS
 
-The first build takes a few minutes. When it finishes, it prints your web address and four values for the next step. **Copy the `ORACLE_SSH_KEY` value now.** It is shown only once and is not saved on the server.
+The first build takes a few minutes. When it finishes, it checks that your site answers over HTTPS. It then prints your web address and the four values for the next step.
 
-Open the web address. You should see the RepGod login page with a padlock in the address bar. The first certificate can take a minute.
+**If setup stops with an error,** read the message. It usually means a mistyped Neon connection string. Fix your settings with `sudo nano /opt/repgod/.env` and run `sudo bash setup.sh` again. It's safe to run as many times as you need.
+
+When it's done, **log out of the server and back in**, so your account can run `docker` commands. Then open the web address. You should see the RepGod login page with a padlock in the address bar.
 
 ### 7. Turn on automatic deploys
 
@@ -183,6 +185,12 @@ In GitHub, open the repository's **Settings → Secrets and variables → Action
 | `ORACLE_SSH_KEY` | everything from `-----BEGIN OPENSSH PRIVATE KEY-----` to `-----END OPENSSH PRIVATE KEY-----`, including those lines |
 
 That key can only run RepGod's update script on the server. It can't open a shell or do anything else. The `ORACLE_KNOWN_HOSTS` value makes sure GitHub only ever sends updates to your real server.
+
+Once all four secrets are saved, delete the server's copy of the key:
+
+```bash
+sudo rm /root/repgod-deploy-key
+```
 
 ### 8. Put it on your iPhone
 
@@ -205,13 +213,16 @@ RepGod now opens full screen with its own icon. If you added an older version be
 2. Wait for the CI check to pass.
 3. Merge into `main`.
 
-After the tests pass on `main`, GitHub's **deploy** job logs in to the server and runs `deploy/update.sh`. That script:
+After the tests pass on `main`, GitHub's **deploy** job logs in to the server and runs `deploy/update.sh` for the exact commit that passed. That script:
 1. downloads the new code
 2. rebuilds the app container
 3. restarts it, applying any new database migrations as it starts
-4. waits for the app to report healthy
+4. waits for the app to start
+5. checks the database connection once
 
 The deploy job then checks `https://your-address/api/health`. If anything fails, the job turns red in the **Actions** tab, with the app's recent logs.
+
+Between deploys, Docker checks every 30 seconds that the app is running, using `/api/live`. That check doesn't touch the database, so Neon can go to sleep when nobody is using RepGod and your free allowance lasts all month.
 
 Expect a few seconds of downtime while the new version starts. Your data is in Neon, so a deploy **never** wipes it.
 
@@ -239,6 +250,17 @@ These commands, in order:
 
 If the server is ever lost or reclaimed, create a new one (steps 4 to 6) and update the `ORACLE_KNOWN_HOSTS` and `ORACLE_SSH_KEY` secrets. Your data is still in Neon.
 
+### Troubleshooting
+
+- **The site doesn't load at all.**
+  - Check the two ingress rules from step 5.
+  - Check that your web address points to the server's current public IP. On duckdns.org, the IP shown next to your subdomain should match the instance page.
+- **The site stopped loading after following another guide.** Some Oracle guides tell you to run `netfilter-persistent reload` or `iptables-restore`. Those wipe Docker's network rules while it's running. Fix it with `sudo systemctl restart docker`. Also avoid `netfilter-persistent save` while Docker is running: it saves Docker's temporary rules into the firewall file.
+- **A deploy failed in GitHub Actions.**
+  - Open the failed run, then the **deploy** step. It shows the app's recent logs.
+  - "can't reach the database" means `DATABASE_URL` in `/opt/repgod/.env` is wrong, or Neon is down.
+  - A failed deploy can leave the site down, because the old version is stopped before the new one starts. Fix the problem, then click **Re-run jobs** on the failed run, or run `bash /opt/repgod/deploy/update.sh` on the server.
+
 ---
 
 ## What it costs
@@ -255,7 +277,7 @@ A personal app with a few friends fits inside the free allowances, so it costs $
 
 Things to know:
 
-- **No wake-up delay.** The server is always on, so the app opens instantly. The database can take a moment to wake up after it has been idle.
+- **No wake-up delay.** The server is always on, so the app opens instantly. Neon puts the database to sleep after a few minutes without use, to save your free compute hours, so the first tap after a break can take a moment.
 - **Idle reclaiming.** Oracle may reclaim an Always Free server if, over 7 days, its CPU use (95th percentile), network use and, on Arm servers, memory use are all below 20%. A small app will always have low CPU use. Two things help:
   - Keep the Arm server at 2 GB of memory.
   - Upgrade to Pay As You Go (step 3), which is the commonly recommended protection.
