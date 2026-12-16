@@ -1,7 +1,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = '2818609a1465'
+revision = '95a50c0372eb'
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -15,6 +15,7 @@ def upgrade():
     sa.Column('first_name', sa.String(length=50), nullable=False),
     sa.Column('last_name', sa.String(length=50), nullable=False),
     sa.Column('height', sa.String(length=20), nullable=True),
+    sa.Column('session_version', sa.Integer(), server_default=sa.text('0'), nullable=False),
     sa.Column('created_at', sa.DateTime(), server_default=sa.func.now(), nullable=False),
     sa.PrimaryKeyConstraint('user_id'),
     sa.UniqueConstraint('email')
@@ -34,9 +35,10 @@ def upgrade():
     sa.Column('exercise_id', sa.Integer(), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('exercise_name', sa.String(length=100), nullable=False),
+    sa.Column('name_key', sa.String(length=100), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('exercise_id'),
-    sa.UniqueConstraint('user_id', 'exercise_name')
+    sa.UniqueConstraint('user_id', 'name_key')
     )
     with op.batch_alter_table('exercises', schema=None) as batch_op:
         batch_op.create_index(batch_op.f('ix_exercises_user_id'), ['user_id'], unique=False)
