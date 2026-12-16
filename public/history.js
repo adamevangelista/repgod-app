@@ -17,9 +17,45 @@ document.addEventListener('DOMContentLoaded', () => {
     const dataRepsInput = document.getElementById('add-data-reps');
     const dataExNameDisplay = document.getElementById('add-data-ex-name');
 
+    const CHART_SRC = 'https://cdn.jsdelivr.net/npm/chart.js@4';
+    const CHART_TIMEOUT_MS = 8000;
+    const dataMessage = document.getElementById('add-data-message');
+
     let myChart = null;
     let exercises = [];
     let current = null;
+    let pendingGraph = null;
+    let chartState = typeof window.Chart !== 'undefined' ? 'ready' : 'loading';
+
+    function loadChartLibrary() {
+        if (chartState === 'ready') return;
+        const script = document.createElement('script');
+        script.src = CHART_SRC;
+        script.async = true;
+        const timer = setTimeout(() => {
+            if (chartState === 'loading') chartFailed();
+        }, CHART_TIMEOUT_MS);
+        script.onload = () => {
+            clearTimeout(timer);
+            if (typeof window.Chart === 'undefined') { chartFailed(); return; }
+            chartState = 'ready';
+            if (pendingGraph) renderChart(pendingGraph);
+        };
+        script.onerror = () => {
+            clearTimeout(timer);
+            chartFailed();
+        };
+        document.head.appendChild(script);
+    }
+
+    function chartFailed() {
+        chartState = 'failed';
+        if (chartContainer) chartContainer.style.display = 'none';
+    }
+
+    function setDataMessage(text) {
+        if (dataMessage) dataMessage.textContent = text || '';
+    }
 
     function showMessage(text) {
         if (messageArea) messageArea.textContent = text || '';
@@ -36,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (dataDateInput) dataDateInput.value = api.today();
             if (dataWeightInput) dataWeightInput.value = '';
             if (dataRepsInput) dataRepsInput.value = '';
+            setDataMessage('');
             if (dataModal) dataModal.style.display = 'flex';
         });
     }
@@ -46,10 +83,21 @@ document.addEventListener('DOMContentLoaded', () => {
         saveDataBtn.addEventListener('click', async () => {
             if (!current) return;
             const date = dataDateInput.value;
-            const weight = parseFloat(dataWeightInput.value);
-            const reps = parseInt(dataRepsInput.value, 10);
-            if (!date || Number.isNaN(weight) || Number.isNaN(reps)) {
-                api.toast('Fill in the date, weight and reps.', 'error');
+            const weightRaw = dataWeightInput.value;
+            const repsRaw = dataRepsInput.value;
+            setDataMessage('');
+            if (!date || weightRaw === '' || repsRaw === '') {
+                setDataMessage('Fill in the date, weight and reps.');
+                return;
+            }
+            const weight = Number(weightRaw);
+            const reps = Number(repsRaw);
+            if (!Number.isFinite(weight) || weight < 0) {
+                setDataMessage('Weight can’t be negative.');
+                return;
+            }
+            if (!Number.isInteger(reps) || reps < 0) {
+                setDataMessage('Reps must be a whole number, like 8.');
                 return;
             }
             try {
@@ -57,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 closeDataModal();
                 api.toast('Set added');
                 loadExerciseHistory(current);
-            } catch (e) { api.toast(e.message, 'error'); }
+            } catch (e) { setDataMessage(e.message); }
         });
     }
 
@@ -137,7 +185,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (chartTitle) chartTitle.textContent = `Progress for ${ex.name}`;
         renderTable(history);
         if (history.length === 0) {
+            pendingGraph = null;
             if (myChart) { myChart.destroy(); myChart = null; }
+            if (chartContainer) chartContainer.style.display = 'none';
             return;
         }
         renderChart(processDataForGraph(history));
@@ -154,10 +204,12 @@ document.addEventListener('DOMContentLoaded', () => {
             loadAllExercises(ex.id);
         } catch (e) {
             if (e.status === 409 && e.data && e.data.target_id) {
-                if (!confirm(`"${newName}" already exists. Merge "${ex.name}" into it? All sets move over.`)) return;
+                const target = exercises.find(x => x.id === e.data.target_id);
+                const targetName = target ? target.name : newName;
+                if (!confirm(`"${targetName}" already exists. Merge "${ex.name}" into it? All sets move over.`)) return;
                 try {
                     await api.put(`/api/exercises/${ex.id}`, { name: newName, force_merge: true });
-                    api.toast(`Merged into ${newName}`);
+                    api.toast(`Merged into ${targetName}`);
                     loadAllExercises(e.data.target_id);
                 } catch (err) { api.toast(err.message, 'error'); }
                 return;
@@ -191,7 +243,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderChart(graphData) {
-        if (typeof window.Chart === 'undefined') {
+        pendingGraph = graphData;
+        if (chartState !== 'ready' || typeof window.Chart === 'undefined') {
             if (chartContainer) chartContainer.style.display = 'none';
             return;
         }
@@ -243,7 +296,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = document.createElement('table');
         const thead = document.createElement('thead');
         const headRow = document.createElement('tr');
-        ['Date', 'Set', 'Weight', 'Reps', 'Est. 1RM'].forEach(h => headRow.appendChild(cell('th', h)));
+        [['Date', ''], ['#', 'Set number'], ['Lbs', 'Weight in pounds'], ['Reps', ''], ['e1RM', 'Estimated one-rep max']].forEach(([h, title]) => {
+            const th = cell('th', h);
+            if (title) th.title = title;
+            headRow.appendChild(th);
+        });
         thead.appendChild(headRow);
         const tbody = document.createElement('tbody');
 
@@ -261,12 +318,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 const row = document.createElement('tr');
                 if (prFlags[i]) row.className = 'pr-row';
                 row.append(
-                    cell('td', set.workout_date),
+                    cell('td', api.formatDate(set.workout_date, true)),
                     cell('td', String(set.set_number)),
-                    cell('td', `${set.weight} lbs`),
+                    cell('td', String(set.weight)),
                     cell('td', String(set.reps))
                 );
                 const e1rmCell = cell('td', calculateOneRepMax(set.weight, set.reps).toFixed(1));
+                e1rmCell.className = 'e1rm-cell';
                 if (prFlags[i]) {
                     e1rmCell.append(' ');
                     e1rmCell.appendChild(Object.assign(document.createElement('span'), { className: 'pr-badge', textContent: 'PR' }));
@@ -280,4 +338,5 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     loadAllExercises();
+    loadChartLibrary();
 });
