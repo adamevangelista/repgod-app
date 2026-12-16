@@ -43,10 +43,14 @@ window.repgodUser = (async function loadUser() {
     }
 })();
 
+let loggingOut = false;
 window.logout = async function () {
-    try { await window.api.post('/api/auth/logout', {}, { noRedirect: true }); } catch (e) {}
+    if (loggingOut) return;
+    loggingOut = true;
+    window.api.beginLogout();
+    try { await window.api.post('/api/auth/logout', {}, { noRedirect: true, duringLogout: true }); } catch (e) {}
     clearCachedUser();
-    window.location.href = '/login';
+    window.location.replace('/login');
 };
 
 document.addEventListener('DOMContentLoaded', () => {
