@@ -9,6 +9,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (!localUserID) return;
 
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     const settingsBtn = document.getElementById('settings-fab');
     const modal = document.getElementById('settings-modal');
     const closeModalBtn = document.getElementById('close-modal-btn');
@@ -73,9 +77,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     const div = document.createElement('div');
                     div.className = 'preset-item-row';
                     div.innerHTML = `
-                        <span><strong>${p.name}</strong></span>
+                        <span><strong>${escapeHtml(p.name)}</strong></span>
                         <div>
-                            <button class="edit-preset-btn" data-id="${p.id}" data-name="${p.name}" data-ex='${JSON.stringify(p.exercises)}'>Edit</button>
+                            <button class="edit-preset-btn" data-id="${p.id}" data-name="${escapeHtml(p.name)}" data-ex="${escapeHtml(JSON.stringify(p.exercises))}">Edit</button>
                             <button class="delete-preset-btn" data-id="${p.id}">&times;</button>
                         </div>
                     `;

@@ -468,3 +468,11 @@ tr.pr-row { background-color: var(--color-warning-bg); }
 .preset-item-row { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid var(--color-border); font-size: 0.9em; }
 .delete-preset-btn { background: none; border: none; color: var(--color-danger); font-size: 1.2em; cursor: pointer; width: auto; padding: 0 5px; }
 .delete-preset-btn:hover { color: var(--color-danger-hover); }
+
+.draft-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; margin-bottom: 15px; border-radius: 8px;
+    background-color: var(--color-primary-focus-ring); color: var(--color-text);
+    font-size: 0.9em;
+}
+.draft-banner .btn-tertiary { width: auto; min-height: 36px; padding: 6px 10px; }
