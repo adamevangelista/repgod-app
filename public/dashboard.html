@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RepGod - Dashboard</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="RepGod">
@@ -13,8 +12,10 @@
     <meta name="theme-color" content="#007aff">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/icon-192.png">
 </head>
 <body>
+<script src="api.js"></script>
 <script src="auth.js"></script>
 
 <div class="page-container">
@@ -22,9 +23,9 @@
         <div class="header-bar">
             <h1>RepGod</h1>
             <div class="user-info">
-                <span id="user-name-display">Loading...</span>
+                <span id="user-name-display"></span>
                 <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
-                <button id="logout-btn" class="btn-tertiary">Logout</button>
+                <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
             </div>
         </div>
 
@@ -43,9 +44,9 @@
         <h3>Workout Calendar</h3>
         <div id="calendar-container">
             <div id="calendar-header">
-                <button id="prev-month-btn">&larr;</button>
+                <button id="prev-month-btn" type="button" aria-label="Previous month">&larr;</button>
                 <h2 id="month-year-str"></h2>
-                <button id="next-month-btn">&rarr;</button>
+                <button id="next-month-btn" type="button" aria-label="Next month">&rarr;</button>
             </div>
             <div id="calendar-days"></div>
             <div id="calendar-grid"></div>
@@ -53,21 +54,21 @@
     </aside>
 </div>
 
-<button id="settings-fab" title="Settings">
-    <i class="fa-solid fa-gear"></i>
+<button id="settings-fab" type="button" title="Settings" aria-label="Settings">
+    <svg class="fab-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
 </button>
 
 <div id="settings-modal" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
             <h3>Settings</h3>
-            <button id="close-modal-btn">&times;</button>
+            <button id="close-modal-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
             <h4>Body Weight</h4>
             <div class="weight-input-group">
-                <input type="number" id="new-weight-input" placeholder="Lbs" step="0.1">
-                <button id="save-weight-btn" class="btn-primary">Save</button>
+                <input type="number" id="new-weight-input" placeholder="Lbs" step="0.1" min="0" inputmode="decimal">
+                <button id="save-weight-btn" type="button" class="btn-primary">Save</button>
             </div>
             <p class="current-weight-text">Current: <strong id="current-weight-display">--</strong> lbs</p>
 
@@ -78,8 +79,8 @@
                 <input type="hidden" id="edit-preset-id">
                 <input type="text" id="new-preset-name" placeholder="Preset Name (e.g. Leg Day)">
                 <textarea id="new-preset-exercises" placeholder="Exercises (comma separated)&#10;e.g. Squat, Leg Press, Lunges" rows="3"></textarea>
-                <button id="create-preset-btn" class="btn-secondary" style="width:100%; margin-top:5px;">Create Preset</button>
-                <button id="cancel-edit-btn" class="btn-tertiary" style="width:100%; display:none; margin-top:5px;">Cancel Edit</button>
+                <button id="create-preset-btn" type="button" class="btn-secondary" style="width:100%; margin-top:5px;">Create Preset</button>
+                <button id="cancel-edit-btn" type="button" class="btn-tertiary" style="width:100%; display:none; margin-top:5px;">Cancel Edit</button>
             </div>
 
             <div id="existing-presets-list"></div>
@@ -87,6 +88,7 @@
     </div>
 </div>
 
+<script src="presets.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>

@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RepGod - History</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="RepGod">
@@ -13,8 +12,10 @@
     <meta name="theme-color" content="#007aff">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/icon-192.png">
 </head>
 <body>
+<script src="api.js"></script>
 <script src="auth.js"></script>
 
 <div class="page-container">
@@ -24,7 +25,7 @@
             <div class="user-info">
                 <span id="welcome-message"></span>
                 <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
-                <button id="logout-btn" class="btn-tertiary">Logout</button>
+                <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
             </div>
         </div>
         <p>View your exercise history.</p>
@@ -36,15 +37,16 @@
             <div id="exercise-list-container">
             </div>
         </div>
+        <div id="message-area" class="form-message form-message-error" role="alert"></div>
 
         <div id="results-area" style="display: none;">
             <hr>
-            <div class="chart-header" style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="chart-header">
                 <h2 id="chart-title"></h2>
-                <button id="open-add-data-btn" class="btn-secondary" style="width:auto; padding: 5px 10px; font-size: 0.9em;">+ Add Data</button>
+                <button id="open-add-data-btn" type="button" class="btn-secondary">+ Add Data</button>
             </div>
 
-            <div class="chart-container" style="height: 300px;"> <!-- Fixed height helps chart.js -->
+            <div class="chart-container" style="height: 300px; display: none;">
                 <canvas id="progress-chart"></canvas>
             </div>
             <hr>
@@ -54,12 +56,11 @@
     </main>
 </div>
 
-<!-- ADD DATA MODAL -->
 <div id="add-data-modal" class="modal-overlay">
     <div class="modal-content">
         <div class="modal-header">
             <h3>Add Past Set</h3>
-            <button id="close-data-modal-btn">&times;</button>
+            <button id="close-data-modal-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
             <p id="add-data-ex-name" style="font-weight:bold; margin-bottom:10px;"></p>
@@ -68,15 +69,15 @@
                 <input type="date" id="add-data-date">
             </div>
             <div class="weight-input-group">
-                <input type="number" id="add-data-weight" placeholder="Weight" step="any">
-                <input type="number" id="add-data-reps" placeholder="Reps">
+                <input type="number" id="add-data-weight" placeholder="Weight" step="any" min="0" inputmode="decimal">
+                <input type="number" id="add-data-reps" placeholder="Reps" min="0" step="1" inputmode="numeric">
             </div>
-            <button id="save-data-btn" class="btn-primary" style="margin-top:10px;">Save Set</button>
+            <div id="add-data-message" class="form-message form-message-error" role="alert"></div>
+            <button id="save-data-btn" type="button" class="btn-primary" style="margin-top:10px;">Save Set</button>
         </div>
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="history.js"></script>
 </body>
 </html>
