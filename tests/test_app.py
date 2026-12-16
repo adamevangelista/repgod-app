@@ -430,3 +430,145 @@ def test_production_requires_secret_key():
                             cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     assert result.returncode != 0
     assert 'SECRET_KEY must be set' in result.stderr
+
+
+def _session_cookie(resp):
+    for header in resp.headers.getlist('Set-Cookie'):
+        if header.startswith('session='):
+            return header.split(';', 1)[0].split('=', 1)[1]
+    return None
+
+
+def test_logout_invalidates_a_copied_cookie(client):
+    signup(client, email='replay@example.com')
+    stolen = _session_cookie(client.get('/api/me'))
+    assert stolen
+
+    assert client.post('/api/auth/logout').status_code == 200
+    client.set_cookie('session', stolen)
+    resp = client.get('/api/me')
+    assert resp.status_code == 401
+    assert client.get('/api/exercises').status_code == 401
+
+
+def test_late_response_after_logout_cannot_log_the_user_back_in(client):
+    signup(client, email='race@example.com')
+    log_workout(client, BENCH)
+    late_cookie = _session_cookie(client.get('/api/exercises/last?name=Bench%20Press'))
+    assert late_cookie
+
+    client.post('/api/auth/logout')
+    client.set_cookie('session', late_cookie)
+    assert client.get('/api/me').status_code == 401
+    assert _session_cookie(client.get('/api/me')) in (None, '')
+
+
+def test_login_after_logout_works_and_old_cookie_stays_dead(client, make_client):
+    signup(client, email='again@example.com')
+    old = _session_cookie(client.get('/api/me'))
+    client.post('/api/auth/logout')
+
+    resp = client.post('/api/auth/login', json={'email': 'again@example.com', 'password': 'password123'})
+    assert resp.status_code == 200
+    assert client.get('/api/me').status_code == 200
+
+    other = make_client()
+    other.set_cookie('session', old)
+    assert other.get('/api/me').status_code == 401
+
+
+def test_logout_without_session_is_harmless(client):
+    assert client.post('/api/auth/logout').status_code == 200
+
+
+def test_merge_appends_moved_sets_after_existing_sets(client):
+    signup(client, email='order@example.com')
+    log_workout(client, [
+        {'name': 'Bench Press', 'weight': 135, 'reps': 8},
+        {'name': 'Bench Press', 'weight': 155, 'reps': 4},
+        {'name': 'Overhead Press', 'weight': 95, 'reps': 10},
+    ], date='2026-12-17')
+    ids = exercise_ids(client)
+    resp = client.put(f"/api/exercises/{ids['Overhead Press']}", json={'name': 'bench press', 'force_merge': True})
+    assert resp.status_code == 200
+    assert resp.get_json()['message'] == 'Merged into Bench Press'
+
+    history = client.get(f"/api/exercises/{ids['Bench Press']}/history").get_json()
+    assert [(h['set_number'], h['weight'], h['reps']) for h in history] == [
+        (1, 135, 8), (2, 155, 4), (3, 95, 10)]
+
+
+def test_signup_weight_uses_the_date_sent_by_the_phone(client):
+    resp = signup(client, email='tz@example.com', weight='200', date='2026-01-02')
+    assert resp.status_code == 201
+    assert client.get('/api/weight').get_json() == [{'date': '2026-01-02', 'weight': 200.0}]
+
+
+def test_signup_rejects_a_bad_weight_date(client):
+    resp = signup(client, email='baddate@example.com', weight='200', date='12/16/2026')
+    assert resp.status_code == 400
+    assert 'YYYY-MM-DD' in resp.get_json()['error']
+
+
+def test_exercise_names_are_unique_per_user_ignoring_case_in_the_database(app, client):
+    from app import Exercises, db
+    from sqlalchemy.exc import IntegrityError
+
+    signup(client, email='unique@example.com')
+    log_workout(client, [{'name': 'Case Move', 'weight': 10, 'reps': 5}])
+    log_workout(client, [{'name': '  case move ', 'weight': 12, 'reps': 5}], date='2026-08-12')
+    assert list(exercise_ids(client)) == ['Case Move']
+
+    user_id = client.get('/api/me').get_json()['user_id']
+    db.session.add(Exercises(user_id=user_id, exercise_name='CASE MOVE'))
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+    db.session.rollback()
+
+
+def test_rename_keeps_case_insensitive_key_in_sync(client):
+    signup(client, email='rekey@example.com')
+    log_workout(client, [{'name': 'squat', 'weight': 100, 'reps': 5}])
+    ex_id = exercise_ids(client)['squat']
+    assert client.put(f'/api/exercises/{ex_id}', json={'name': 'Back Squat'}).status_code == 200
+
+    log_workout(client, [{'name': 'BACK SQUAT', 'weight': 110, 'reps': 5}], date='2026-08-12')
+    assert exercise_ids(client) == {'Back Squat': ex_id}
+    assert client.get('/api/exercises/last?name=back%20squat').get_json()['sets'] == [{'weight': 110, 'reps': 5}]
+
+    log_workout(client, [{'name': 'Squat', 'weight': 90, 'reps': 5}], date='2026-08-13')
+    assert set(exercise_ids(client)) == {'Back Squat', 'Squat'}
+
+
+@pytest.mark.skipif(not (os.environ.get('TEST_DATABASE_URL') or '').startswith('postgres'),
+                    reason='needs a real Postgres server for concurrent transactions')
+def test_concurrent_saves_with_a_new_exercise_name_never_fail_or_duplicate(client, make_client):
+    import threading
+
+    signup(client, email='concurrent@example.com')
+    clients = []
+    for _ in range(12):
+        c = make_client()
+        assert c.post('/api/auth/login', json={'email': 'concurrent@example.com',
+                                                'password': 'password123'}).status_code == 200
+        clients.append(c)
+
+    names = ['Race Lift', 'race lift', 'RACE LIFT', 'Race Lift ']
+    barrier = threading.Barrier(len(clients))
+    statuses = []
+
+    def save(c, name):
+        barrier.wait()
+        statuses.append(log_workout(c, [{'name': name, 'weight': 50, 'reps': 5}]).status_code)
+
+    threads = [threading.Thread(target=save, args=(c, names[i % len(names)])) for i, c in enumerate(clients)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert statuses == [201] * len(clients)
+    exercises = client.get('/api/exercises').get_json()
+    assert len(exercises) == 1
+    history = client.get(f"/api/exercises/{exercises[0]['id']}/history").get_json()
+    assert len(history) == len(clients)
