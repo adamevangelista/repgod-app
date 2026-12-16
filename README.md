@@ -208,7 +208,7 @@ Anyone who finds your Cloud Run URL could sign up and use your free quota. To pr
 2. Under **Variables & Secrets**, set `SIGNUP_CODE` to something like `ironclub42`, then click **Deploy**.
 3. Send that code to your friends together with the link.
 
-The signup page asks for the code, and only people who have it can create an account. To stop new signups, change or remove the code. Existing accounts keep working.
+The signup page asks for the code, and only people who have it can create an account. To stop new signups, change the code to a new random value and don't share it. Don't remove it: without a code, anyone with the link can sign up. Existing accounts keep working either way.
 
 ---
 
