@@ -400,7 +400,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             saveDraftNow();
             if (saveBtn) saveBtn.disabled = true;
             try {
-                await api.post('/api/workouts', payload);
+                await api.post('/api/workouts', payload, { keepOnLogout: true });
                 clearDraft();
                 resetForm();
                 stopTimer();

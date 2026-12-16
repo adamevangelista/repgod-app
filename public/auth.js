@@ -47,7 +47,7 @@ let loggingOut = false;
 window.logout = async function () {
     if (loggingOut) return;
     loggingOut = true;
-    window.api.beginLogout();
+    await window.api.beginLogout();
     try { await window.api.post('/api/auth/logout', {}, { noRedirect: true, duringLogout: true }); } catch (e) {}
     clearCachedUser();
     window.location.replace('/login');

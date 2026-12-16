@@ -18,6 +18,7 @@
     let redirecting = false;
     let loggingOut = false;
     const inFlight = new Set();
+    const protectedInFlight = new Set();
 
     function goToLogin() {
         if (redirecting) return;
@@ -33,10 +34,24 @@
         loggingOut = true;
         inFlight.forEach(controller => controller.abort());
         inFlight.clear();
+        const pending = Array.from(protectedInFlight);
+        if (!pending.length) return Promise.resolve();
+        const limit = new Promise(resolve => setTimeout(resolve, 10000));
+        return Promise.race([Promise.allSettled(pending), limit]);
     }
 
-    async function request(method, url, body, options = {}) {
+    function request(method, url, body, options = {}) {
         if (loggingOut && !options.duringLogout) return never();
+        const promise = send(method, url, body, options);
+        if (options.keepOnLogout) {
+            protectedInFlight.add(promise);
+            promise.then(() => protectedInFlight.delete(promise), () => protectedInFlight.delete(promise));
+        }
+        return promise;
+    }
+
+    async function send(method, url, body, options) {
+        const shielded = options.duringLogout || options.keepOnLogout;
         const controller = new AbortController();
         const init = {
             method,
@@ -49,19 +64,21 @@
             init.body = JSON.stringify(body);
         }
 
-        if (!options.duringLogout) inFlight.add(controller);
+        if (!shielded) inFlight.add(controller);
+        const timer = options.duringLogout ? setTimeout(() => controller.abort(), 8000) : null;
         let response;
         let text;
         try {
             response = await fetch(url, init);
             text = await response.text();
         } catch (e) {
-            if (controller.signal.aborted || loggingOut) return never();
+            if (!shielded && (controller.signal.aborted || loggingOut)) return never();
             throw new ApiError('Could not reach the server. Check your connection and try again.', 0, null);
         } finally {
             inFlight.delete(controller);
+            if (timer) clearTimeout(timer);
         }
-        if (loggingOut && !options.duringLogout) return never();
+        if (loggingOut && !shielded) return never();
 
         let data = null;
         if (text) {
