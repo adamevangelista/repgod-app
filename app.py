@@ -7,19 +7,35 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
+import logging
 from functools import wraps
 from flask_migrate import Migrate
 
 app = Flask(__name__, static_folder='public')
 CORS(app)
 
-app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL') or 'sqlite:///liftlogic.db'
+def _database_url():
+    url = os.environ.get('DATABASE_URL') or 'sqlite:///liftlogic.db'
+    if url.startswith('postgres://'):
+        url = 'postgresql://' + url[len('postgres://'):]
+    return url
+
+
+app.config['SQLALCHEMY_DATABASE_URI'] = _database_url()
+if app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite') and os.environ.get('FLASK_ENV') == 'production':
+    logging.getLogger(__name__).warning(
+        "DATABASE_URL is not set to a hosted database. Data is stored in a "
+        "SQLite file inside the container and WILL BE LOST on the next deploy "
+        "or restart. Point DATABASE_URL at a Postgres database."
+    )
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-only-insecure-key-change-me')
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = os.environ.get('FLASK_ENV') == 'production'
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=180)
+app.config['SESSION_REFRESH_EACH_REQUEST'] = True
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
 
@@ -99,6 +115,10 @@ def serve_login(): return send_from_directory(app.static_folder, 'login.html')
 def serve_signup(): return send_from_directory(app.static_folder, 'signup.html')
 @app.route('/dashboard')
 def serve_dashboard(): return send_from_directory(app.static_folder, 'dashboard.html')
+@app.route('/api/health')
+def health():
+    return jsonify({"ok": True, "database": db.engine.url.get_backend_name()}), 200
+
 @app.route('/<path:path>')
 def serve_static_files(path): return send_from_directory(app.static_folder, path)
 
@@ -117,6 +137,7 @@ def signup():
         if data.get('weight'):
             db.session.add(BodyWeight(user_id=new_user.user_id, weight=float(data['weight']), date=datetime.now().strftime('%Y-%m-%d')))
             db.session.commit()
+        session.permanent = True
         session['user_id'] = new_user.user_id
         return jsonify({"message": "User created"}), 201
     except Exception as e:
@@ -128,6 +149,7 @@ def login():
     data = request.json
     user = Users.query.filter_by(email=data['email']).first()
     if user and check_password_hash(user.password_hash, data['password']):
+        session.permanent = True
         session['user_id'] = user.user_id
         return jsonify({"user_id": user.user_id, "first_name": user.first_name, "email": user.email}), 200
     return jsonify({"error": "Invalid credentials"}), 401
@@ -218,17 +240,22 @@ def log_workout():
     try:
         new_workout = Workouts(user_id=user_id, title=data['title'], workout_date=data['date'])
         db.session.add(new_workout)
-        db.session.commit()
+        db.session.flush()
         for s in data['sets']:
-            ex = Exercises.query.filter_by(exercise_name=s['name'], user_id=user_id).first()
+            name = (s.get('name') or '').strip()
+            if not name:
+                continue
+            ex = Exercises.query.filter_by(exercise_name=name, user_id=user_id).first()
             if not ex:
-                ex = Exercises(user_id=user_id, exercise_name=s['name'])
+                ex = Exercises(user_id=user_id, exercise_name=name)
                 db.session.add(ex)
-                db.session.commit()
+                db.session.flush()
             db.session.add(Sets(workout_id=new_workout.workout_id, exercise_id=ex.exercise_id, set_number=s['set'], weight=s['weight'], reps=s['reps']))
         db.session.commit()
         return jsonify({"message": "Saved"}), 201
-    except Exception as e: return jsonify({"error": str(e)}), 500
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/sets', methods=['POST'])
 @login_required
@@ -239,6 +266,10 @@ def add_set_manually():
     date = data.get('date')
     weight = data.get('weight')
     reps = data.get('reps')
+
+    exercise = Exercises.query.filter_by(exercise_id=exercise_id, user_id=user_id).first()
+    if not exercise:
+        return jsonify({"error": "Exercise not found"}), 404
 
     try:
         workout = Workouts.query.filter_by(user_id=user_id, workout_date=date).first()
@@ -261,6 +292,7 @@ def add_set_manually():
         db.session.commit()
         return jsonify({"message": "Set added"}), 201
     except Exception as e:
+        db.session.rollback()
         return jsonify({"error": str(e)}), 500
 
 @app.route('/api/exercises/<int:user_id>', methods=['GET'])
@@ -300,10 +332,17 @@ def rename_exercise(user_id, exercise_id):
     new_name = data.get('name')
     force_merge = data.get('force_merge', False)
 
+    if not new_name or not new_name.strip():
+        return jsonify({"error": "Name required"}), 400
+    new_name = new_name.strip()
+
     try:
+        exercise = Exercises.query.filter_by(exercise_id=exercise_id, user_id=user_id).first()
+        if not exercise: return jsonify({"error": "Exercise not found"}), 404
+
         existing_target = Exercises.query.filter_by(exercise_name=new_name, user_id=user_id).first()
 
-        if existing_target:
+        if existing_target and existing_target.exercise_id != exercise_id:
             if not force_merge:
                 return jsonify({"error": "Merge needed", "target_id": existing_target.exercise_id}), 409
 
@@ -312,13 +351,10 @@ def rename_exercise(user_id, exercise_id):
                 s.exercise_id = existing_target.exercise_id
             db.session.flush()
 
-            old_exercise = Exercises.query.get(exercise_id)
-            db.session.delete(old_exercise)
+            db.session.delete(exercise)
             db.session.commit()
             return jsonify({"message": f"Merged into {new_name}"}), 200
 
-        exercise = Exercises.query.filter_by(exercise_id=exercise_id, user_id=user_id).first()
-        if not exercise: return jsonify({"error": "Exercise not found"}), 404
         exercise.exercise_name = new_name
         db.session.commit()
         return jsonify({"message": "Exercise renamed"}), 200

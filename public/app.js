@@ -33,9 +33,103 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let countdownInterval;
     let exerciseCount = 0;
-    let lastUsedDuration = 90;
+    let lastUsedDuration = parseInt(localStorage.getItem('repgodRestDuration')) || 90;
+
+    const DRAFT_KEY = `repgodWorkoutDraft_${localUserID}`;
+    const TIMER_KEY = 'repgodTimerEnd';
 
     if (dateInput) dateInput.valueAsDate = new Date();
+
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    let draftTimer = null;
+    let restoringDraft = false;
+
+    function collectDraft() {
+        const exercises = [];
+        document.querySelectorAll('.exercise-block').forEach(block => {
+            const sets = [];
+            block.querySelectorAll('.set-group').forEach(g => {
+                sets.push({
+                    weight: g.querySelector('.set-weight').value,
+                    reps: g.querySelector('.set-reps').value
+                });
+            });
+            exercises.push({ name: block.querySelector('.ex-name').value, sets });
+        });
+        return {
+            title: titleInput ? titleInput.value : '',
+            date: dateInput ? dateInput.value : '',
+            exercises,
+            savedAt: Date.now()
+        };
+    }
+
+    function draftHasContent(d) {
+        if (!d) return false;
+        if (d.title && d.title.trim()) return true;
+        return (d.exercises || []).some(ex =>
+            (ex.name && ex.name.trim()) || ex.sets.some(st => st.weight !== '' || st.reps !== ''));
+    }
+
+    function saveDraftNow() {
+        if (restoringDraft) return;
+        clearTimeout(draftTimer);
+        try {
+            const d = collectDraft();
+            if (draftHasContent(d)) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+            else localStorage.removeItem(DRAFT_KEY);
+        } catch (e) { console.error('Could not save draft', e); }
+    }
+
+    function saveDraft() {
+        clearTimeout(draftTimer);
+        draftTimer = setTimeout(saveDraftNow, 300);
+    }
+
+    function clearDraft() {
+        clearTimeout(draftTimer);
+        localStorage.removeItem(DRAFT_KEY);
+    }
+
+    function restoreDraft() {
+        let d = null;
+        try { d = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) {}
+        if (!draftHasContent(d)) return false;
+        restoringDraft = true;
+        if (titleInput) titleInput.value = d.title || '';
+        if (dateInput && d.date) dateInput.value = d.date;
+        (d.exercises || []).forEach(ex => addExerciseBlock(ex.name || '', ex.sets));
+        restoringDraft = false;
+        showDraftBanner();
+        return true;
+    }
+
+    function showDraftBanner() {
+        if (!form || document.getElementById('draft-banner')) return;
+        const banner = document.createElement('div');
+        banner.id = 'draft-banner';
+        banner.className = 'draft-banner';
+        banner.innerHTML = '<span>Restored your unsaved workout.</span> <button type="button" class="btn-tertiary" id="discard-draft-btn">Start over</button>';
+        form.parentNode.insertBefore(banner, form);
+        banner.querySelector('#discard-draft-btn').addEventListener('click', () => {
+            if (!confirm('Discard this unsaved workout?')) return;
+            clearDraft();
+            form.reset();
+            if (exercisesContainer) exercisesContainer.innerHTML = '';
+            if (dateInput) dateInput.valueAsDate = new Date();
+            banner.remove();
+        });
+    }
+
+    if (form) {
+        form.addEventListener('input', saveDraft);
+        form.addEventListener('change', saveDraft);
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraftNow(); });
+    window.addEventListener('pagehide', saveDraftNow);
 
     async function loadPresetsDropdown() {
         if (!presetSelector) return;
@@ -59,6 +153,11 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!e.target.value) return;
             try {
                 const preset = JSON.parse(e.target.value);
+                const hasWork = draftHasContent(collectDraft());
+                if (hasWork && !confirm('Replace the exercises you have entered with this preset?')) {
+                    e.target.value = '';
+                    return;
+                }
                 if (exercisesContainer) exercisesContainer.innerHTML = '';
                 if (preset.exercises) {
                     preset.exercises.forEach(name => { addExerciseBlock(name); });
@@ -66,6 +165,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (titleInput) {
                     titleInput.value = `${preset.name} ${getFormattedDate()}`;
                 }
+                saveDraftNow();
             } catch (err) { console.error("Error parsing preset", err); }
         });
     }
@@ -113,9 +213,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     const div = document.createElement('div');
                     div.className = 'preset-item-row';
                     div.innerHTML = `
-                        <span><strong>${p.name}</strong></span>
+                        <span><strong>${escapeHtml(p.name)}</strong></span>
                         <div>
-                            <button class="edit-preset-btn" data-id="${p.id}" data-name="${p.name}" data-ex='${JSON.stringify(p.exercises)}'>Edit</button>
+                            <button class="edit-preset-btn" data-id="${p.id}" data-name="${escapeHtml(p.name)}" data-ex="${escapeHtml(JSON.stringify(p.exercises))}">Edit</button>
                             <button class="delete-preset-btn" data-id="${p.id}">&times;</button>
                         </div>
                     `;
@@ -197,7 +297,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) { console.error("Error loading exercises:", error); }
     }
 
-    function addExerciseBlock(presetName = "") {
+    function addExerciseBlock(presetName = "", savedSets = null) {
         if (!exercisesContainer) return;
         exerciseCount++;
         const exerciseBlock = document.createElement('div');
@@ -207,7 +307,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="exercise-header">
                 <div class="form-group">
                     <label>Exercise Name</label>
-                    <input type="text" class="ex-name" value="${presetName}" list="exercise-list-data" placeholder="e.g., Lat Pulldown" required>
+                    <input type="text" class="ex-name" list="exercise-list-data" placeholder="e.g., Lat Pulldown" required>
                 </div>
                 <button type="button" class="btn-tertiary delete-ex-btn">Delete</button>
             </div>
@@ -218,6 +318,7 @@ document.addEventListener("DOMContentLoaded", () => {
         exercisesContainer.appendChild(exerciseBlock);
 
         const exerciseInput = exerciseBlock.querySelector('.ex-name');
+        exerciseInput.value = presetName;
         const performanceDiv = exerciseBlock.querySelector('.last-performance');
 
         exerciseInput.addEventListener('blur', () => {
@@ -228,21 +329,31 @@ document.addEventListener("DOMContentLoaded", () => {
         exerciseBlock.querySelector('.add-set-btn').addEventListener('click', () => {
             addSet(exerciseBlock);
             startTimer(lastUsedDuration);
+            saveDraftNow();
         });
-        exerciseBlock.querySelector('.delete-ex-btn').addEventListener('click', () => exerciseBlock.remove());
-        addSet(exerciseBlock);
+        exerciseBlock.querySelector('.delete-ex-btn').addEventListener('click', () => {
+            exerciseBlock.remove();
+            saveDraftNow();
+        });
+        if (savedSets && savedSets.length) savedSets.forEach(st => addSet(exerciseBlock, st));
+        else addSet(exerciseBlock);
+        saveDraftNow();
     }
 
-    function addSet(exerciseBlock) {
+    function addSet(exerciseBlock, saved = null) {
         const setsContainer = exerciseBlock.querySelector('.sets-container');
         const setCount = setsContainer.children.length + 1;
         const setGroup = document.createElement('div');
         setGroup.className = 'set-group';
         setGroup.innerHTML = `
             <label>Set ${setCount}</label>
-            <input type="number" step="any" class="set-weight" placeholder="Weight" required>
-            <input type="number" class="set-reps" placeholder="Reps" required>
+            <input type="number" step="any" inputmode="decimal" class="set-weight" placeholder="Weight" required>
+            <input type="number" inputmode="numeric" class="set-reps" placeholder="Reps" required>
         `;
+        if (saved) {
+            setGroup.querySelector('.set-weight').value = saved.weight ?? '';
+            setGroup.querySelector('.set-reps').value = saved.reps ?? '';
+        }
         setsContainer.appendChild(setGroup);
     }
 
@@ -268,6 +379,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (addExerciseBtn) addExerciseBtn.addEventListener('click', () => addExerciseBlock());
 
+    restoreDraft();
+
     if (form) {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -287,6 +400,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     setNumber++;
                 }
             }
+            if (allSetsData.length === 0) return alert('Add at least one set before saving.');
             const workoutData = {
                 user_id: parseInt(localUserID),
                 title: titleInput ? titleInput.value : "Workout",
@@ -300,41 +414,56 @@ document.addEventListener("DOMContentLoaded", () => {
                     body: JSON.stringify(workoutData),
                 });
                 if (response.ok) {
+                    clearDraft();
+                    const banner = document.getElementById('draft-banner');
+                    if (banner) banner.remove();
                     form.reset();
                     if(exercisesContainer) exercisesContainer.innerHTML = '';
                     if (dateInput) dateInput.valueAsDate = new Date();
                     loadUserExercises();
                     alert("Workout Saved!");
+                } else if (response.status === 401) {
+                    saveDraftNow();
+                    alert('You were logged out. Your workout is saved on this phone - log back in and it will still be here.');
+                    window.location.href = '/login';
                 } else { throw new Error('Unknown error'); }
-            } catch (error) { alert(`Error saving workout`); }
+            } catch (error) {
+                saveDraftNow();
+                alert('Could not save the workout (no connection?). It is kept on this phone - try Save again when you have signal.');
+            }
         });
     }
 
     function startTimer(duration) {
+        const endAt = Date.now() + duration * 1000;
+        localStorage.setItem(TIMER_KEY, String(endAt));
+        runTimer(endAt);
+    }
+
+    function runTimer(endAt) {
         if (!timerDisplay) return;
-
         if (countdownInterval) clearInterval(countdownInterval);
-
-        let timer = duration;
-        timerDisplay.classList.remove('timer-display-hide');
+        timerDisplay.classList.remove('timer-display-hide', 'timer-display-done');
         timerDisplay.classList.add('timer-display-show');
 
-        updateTimerText(timer);
-
-        countdownInterval = setInterval(() => {
-            timer--;
-            updateTimerText(timer);
-            if (timer < 0) {
-                stopTimer();
+        const tick = () => {
+            const remaining = Math.ceil((endAt - Date.now()) / 1000);
+            if (remaining <= 0) {
+                clearInterval(countdownInterval);
+                localStorage.removeItem(TIMER_KEY);
                 timerDisplay.textContent = "Done!";
                 timerDisplay.classList.add('timer-display-done');
+                if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
                 setTimeout(() => {
-                    timerDisplay.classList.remove('timer-display-show');
-                    timerDisplay.classList.remove('timer-display-done');
+                    timerDisplay.classList.remove('timer-display-show', 'timer-display-done');
                     timerDisplay.classList.add('timer-display-hide');
                 }, 3000);
+                return;
             }
-        }, 1000);
+            updateTimerText(remaining);
+        };
+        tick();
+        countdownInterval = setInterval(tick, 250);
     }
 
     function updateTimerText(timer) {
@@ -345,16 +474,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function stopTimer() {
         if (countdownInterval) clearInterval(countdownInterval);
+        localStorage.removeItem(TIMER_KEY);
         if (timerDisplay) {
             timerDisplay.classList.remove('timer-display-show');
             timerDisplay.classList.add('timer-display-hide');
         }
     }
 
+    const savedTimerEnd = parseInt(localStorage.getItem(TIMER_KEY));
+    if (savedTimerEnd && savedTimerEnd > Date.now()) runTimer(savedTimerEnd);
+    else localStorage.removeItem(TIMER_KEY);
+
     document.querySelectorAll('.timer-btn').forEach(button => {
         button.addEventListener('click', (e) => {
             e.preventDefault();
             lastUsedDuration = parseInt(button.dataset.time);
+            localStorage.setItem('repgodRestDuration', String(lastUsedDuration));
             startTimer(lastUsedDuration);
         });
     });
