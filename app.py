@@ -13,6 +13,7 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event, func, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import validates
 from sqlalchemy.pool import NullPool
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -94,6 +95,7 @@ class Users(db.Model):
     first_name = db.Column(db.String(50), nullable=False)
     last_name = db.Column(db.String(50), nullable=False)
     height = db.Column(db.String(20), nullable=True)
+    session_version = db.Column(db.Integer, nullable=False, default=0, server_default=text('0'))
     created_at = db.Column(db.DateTime, nullable=False, server_default=func.now())
 
 
@@ -118,11 +120,21 @@ class Workouts(db.Model):
     title = db.Column(db.String(100), nullable=False)
 
 
+def exercise_key(name):
+    return name.strip().lower()
+
+
 class Exercises(db.Model):
     exercise_id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False, index=True)
     exercise_name = db.Column(db.String(100), nullable=False)
-    __table_args__ = (db.UniqueConstraint('user_id', 'exercise_name'),)
+    name_key = db.Column(db.String(100), nullable=False)
+    __table_args__ = (db.UniqueConstraint('user_id', 'name_key'),)
+
+    @validates('exercise_name')
+    def _sync_name_key(self, key, value):
+        self.name_key = exercise_key(value)
+        return value
 
 
 class Sets(db.Model):
@@ -254,13 +266,23 @@ def start_session(user):
     session.clear()
     session.permanent = True
     session['user_id'] = user.user_id
+    session['session_version'] = user.session_version
+
+
+def current_user():
+    user_id = session.get('user_id')
+    if user_id is None:
+        return None
+    user = db.session.get(Users, user_id)
+    if not user or session.get('session_version') != user.session_version:
+        return None
+    return user
 
 
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        user_id = session.get('user_id')
-        user = db.session.get(Users, user_id) if user_id is not None else None
+        user = current_user()
         if not user:
             session.clear()
             return jsonify({"error": "Authentication required"}), 401
@@ -285,15 +307,27 @@ def owned_preset(preset_id):
 
 
 def find_exercise_by_name(name):
-    return (Exercises.query
-            .filter(Exercises.user_id == g.user_id, func.lower(Exercises.exercise_name) == name.lower())
-            .order_by(Exercises.exercise_id.asc())
-            .first())
+    return Exercises.query.filter_by(user_id=g.user_id, name_key=exercise_key(name)).first()
 
 
-def renumber_sets(workout_id, exercise_id):
-    sets = (Sets.query.filter_by(workout_id=workout_id, exercise_id=exercise_id)
-            .order_by(Sets.set_number.asc(), Sets.set_id.asc()).all())
+def get_or_create_exercise(name):
+    exercise = find_exercise_by_name(name)
+    if exercise:
+        return exercise
+    try:
+        with db.session.begin_nested():
+            exercise = Exercises(user_id=g.user_id, exercise_name=name)
+            db.session.add(exercise)
+    except IntegrityError:
+        exercise = find_exercise_by_name(name)
+        if not exercise:
+            raise
+    return exercise
+
+
+def renumber_sets(workout_id, exercise_id, moved_ids=frozenset()):
+    sets = Sets.query.filter_by(workout_id=workout_id, exercise_id=exercise_id).all()
+    sets.sort(key=lambda s: (s.set_id in moved_ids, s.set_number, s.set_id))
     for number, s in enumerate(sets, start=1):
         s.set_number = number
 
@@ -368,6 +402,8 @@ def signup():
     height = clean_str(data, 'height', 'Height', 20, required=False) or None
     weight = data.get('weight')
     weight = parse_float(weight, 'Weight', minimum=0, maximum=2000, allow_zero=False) if weight not in (None, '') else None
+    raw_date = data.get('date')
+    weight_date = parse_date(raw_date) if raw_date not in (None, '') else date.today()
 
     if Users.query.filter_by(email=email).first():
         raise ApiError(409, "An account with this email already exists")
@@ -378,7 +414,7 @@ def signup():
     try:
         db.session.flush()
         if weight is not None:
-            db.session.add(BodyWeight(user_id=user.user_id, weight=weight, date=date.today()))
+            db.session.add(BodyWeight(user_id=user.user_id, weight=weight, date=weight_date))
         db.session.commit()
     except IntegrityError:
         raise ApiError(409, "An account with this email already exists")
@@ -403,6 +439,10 @@ def login():
 
 @app.route('/api/auth/logout', methods=['POST'])
 def logout():
+    user = current_user()
+    if user:
+        user.session_version += 1
+        db.session.commit()
     session.clear()
     return jsonify({"message": "Logged out"}), 200
 
@@ -529,14 +569,9 @@ def log_workout():
     exercises = {}
     counters = {}
     for name, weight, reps in parsed:
-        key = name.lower()
+        key = exercise_key(name)
         if key not in exercises:
-            exercise = find_exercise_by_name(name)
-            if not exercise:
-                exercise = Exercises(user_id=g.user_id, exercise_name=name)
-                db.session.add(exercise)
-                db.session.flush()
-            exercises[key] = exercise
+            exercises[key] = get_or_create_exercise(name)
         counters[key] = counters.get(key, 0) + 1
         db.session.add(Sets(workout_id=workout.workout_id, exercise_id=exercises[key].exercise_id,
                             set_number=counters[key], weight=weight, reps=reps))
@@ -635,17 +670,25 @@ def rename_exercise(exercise_id):
             raise ApiError(409, "Merge needed", target_id=target.exercise_id)
         moved = Sets.query.filter_by(exercise_id=exercise.exercise_id).all()
         workout_ids = {s.workout_id for s in moved}
+        moved_ids = frozenset(s.set_id for s in moved)
         for s in moved:
             s.exercise_id = target.exercise_id
         db.session.flush()
         for workout_id in workout_ids:
-            renumber_sets(workout_id, target.exercise_id)
+            renumber_sets(workout_id, target.exercise_id, moved_ids)
         db.session.delete(exercise)
         db.session.commit()
         return jsonify({"message": f"Merged into {target.exercise_name}"}), 200
 
     exercise.exercise_name = new_name
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        target = find_exercise_by_name(new_name)
+        if target and target.exercise_id != exercise_id:
+            raise ApiError(409, "Merge needed", target_id=target.exercise_id)
+        raise
     return jsonify({"message": "Exercise renamed"}), 200
 
 
