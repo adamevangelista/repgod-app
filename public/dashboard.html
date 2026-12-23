@@ -23,7 +23,7 @@
         <div class="header-bar">
             <h1>RepGod</h1>
             <div class="user-info">
-                <span id="user-name-display"></span>
+                <a href="/account" id="user-name-display" class="user-name-link" title="Account settings"></a>
                 <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
                 <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
             </div>
@@ -41,7 +41,23 @@
     </main>
 
     <aside class="sidebar-container">
+        <section id="week-summary" class="week-summary" aria-labelledby="week-summary-title">
+            <div class="week-summary-head">
+                <h3 id="week-summary-title">This week</h3>
+                <span id="week-summary-range" class="muted-text"></span>
+            </div>
+            <div class="week-stats">
+                <div class="week-stat"><span class="week-stat-value" id="week-workouts">–</span><span class="week-stat-label">Workouts</span></div>
+                <div class="week-stat"><span class="week-stat-value" id="week-sets">–</span><span class="week-stat-label">Sets</span></div>
+                <div class="week-stat"><span class="week-stat-value" id="week-volume">–</span><span class="week-stat-label">Volume (<span data-unit-text>lb</span>)</span></div>
+            </div>
+            <p id="week-streak" class="week-streak"></p>
+            <div id="week-prs" class="week-prs"></div>
+            <div id="week-summary-message" class="form-message form-message-error" role="alert"></div>
+        </section>
+
         <h3>Workout Calendar</h3>
+        <p class="muted-text calendar-hint">Tap a green day to see, edit or delete that workout.</p>
         <div id="calendar-container">
             <div id="calendar-header">
                 <button id="prev-month-btn" type="button" aria-label="Previous month">&larr;</button>
@@ -67,10 +83,10 @@
         <div class="modal-body">
             <h4>Body Weight</h4>
             <div class="weight-input-group">
-                <input type="number" id="new-weight-input" placeholder="Lbs" step="0.1" min="0" inputmode="decimal">
+                <input type="number" id="new-weight-input" placeholder="lb" data-unit-placeholder="{unit}" step="0.1" min="0" inputmode="decimal" aria-label="Body weight">
                 <button id="save-weight-btn" type="button" class="btn-primary">Save</button>
             </div>
-            <p class="current-weight-text">Current: <strong id="current-weight-display">--</strong> lbs</p>
+            <p class="current-weight-text">Current: <strong id="current-weight-display">--</strong> <span data-unit-text>lb</span></p>
 
             <hr>
 
@@ -84,6 +100,19 @@
             </div>
 
             <div id="existing-presets-list"></div>
+        </div>
+    </div>
+</div>
+
+<div id="day-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="day-modal-title">
+        <div class="modal-header">
+            <h3 id="day-modal-title">Workouts</h3>
+            <button id="close-day-modal-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div id="day-modal-message" class="form-message form-message-error" role="alert"></div>
+            <div id="day-workouts"></div>
         </div>
     </div>
 </div>
