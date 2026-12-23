@@ -47,7 +47,7 @@ def test_weights_are_stored_in_pounds_and_shown_in_the_users_unit(app, client):
     assert last['suggestion'] == 102.5
 
     assert client.post('/api/weight', json={'weight': 80, 'date': '2026-08-11'}).get_json() == {
-        'date': '2026-08-11', 'weight': 80.0}
+        'date': '2026-08-11', 'weight': 80.0, 'unit': 'kg'}
     assert client.get('/api/weight').get_json()[0]['weight'] == 80.0
 
     set_unit(client, 'lb')
