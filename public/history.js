@@ -179,7 +179,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (members.length) groups.push([p.name, members]);
         });
         const others = exercises.filter(ex => !placed.has(ex.id));
-        if (others.length) groups.push([groups.length ? 'Other' : 'All exercises', others]);
+        if (others.length) {
+            const otherLabel = groups.length ? 'Not in a preset' : 'All exercises';
+            const existing = groups.find(([name]) => name.trim().toLowerCase() === otherLabel.toLowerCase());
+            if (existing) existing[1].push(...others);
+            else groups.push([otherLabel, others]);
+        }
         return groups;
     }
 
@@ -259,6 +264,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     if (menu) {
+        menu.addEventListener('focusout', (e) => {
+            const next = e.relatedTarget;
+            if (!menu.hidden && next && !menu.contains(next) && next !== menuBtn) setMenu(false);
+        });
         menu.addEventListener('keydown', (e) => {
             const items = [...menu.querySelectorAll('[role="menuitem"]')];
             const i = items.indexOf(document.activeElement);
