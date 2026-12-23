@@ -175,6 +175,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (presetSelector) presetSelector.value = '';
         const banner = document.getElementById('draft-banner');
         if (banner) banner.remove();
+        if (!editId) {
+            formUnit = window.currentUnit();
+            applyFormUnit();
+        }
     }
 
     function fillForm(d) {
@@ -193,7 +197,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             applyFormUnit();
             return false;
         }
-        formUnit = normalUnit(d.unit) || window.currentUnit();
+        const draftHasWeights = (d.exercises || []).some(ex => (ex.sets || []).some(s => s.weight !== '' && s.weight !== undefined && s.weight !== null));
+        formUnit = (draftHasWeights && normalUnit(d.unit)) || window.currentUnit();
         fillForm(d);
         showDraftBanner();
         applyFormUnit();

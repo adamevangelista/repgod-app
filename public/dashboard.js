@@ -279,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadDay(dateStr) {
         let workouts;
         try {
-            workouts = await api.get(`/api/workouts?date=${encodeURIComponent(dateStr)}`);
+            workouts = await api.get(`/api/workouts?date=${encodeURIComponent(dateStr)}&unit=${encodeURIComponent(window.currentUnit())}`);
         } catch (e) {
             if (openDate !== dateStr) return;
             dayList.replaceChildren();
@@ -298,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderWorkoutCard(w) {
-        const unit = window.currentUnit();
+        const unit = w.unit || window.currentUnit();
         const card = document.createElement('article');
         card.className = 'day-workout';
 

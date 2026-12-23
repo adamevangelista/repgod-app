@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let dataUnit = window.currentUnit();
+    let shownUnit = window.currentUnit();
 
     function closeDataModal() {
         if (dataModal) dataModal.style.display = 'none';
@@ -302,7 +303,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (menuBtn) menuBtn.setAttribute('aria-label', `More actions for ${ex.name}`);
         let history;
         try {
-            history = await api.get(`/api/exercises/${ex.id}/history`);
+            shownUnit = window.currentUnit();
+            history = await api.get(`/api/exercises/${ex.id}/history?unit=${encodeURIComponent(shownUnit)}`);
         } catch (e) {
             if (e.status !== 401) showMessage(e.message);
             return;
@@ -397,7 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
-                    y: { beginAtZero: false, title: { display: true, text: `Est. 1RM (${window.currentUnit()})` } },
+                    y: { beginAtZero: false, title: { display: true, text: `Est. 1RM (${shownUnit})` } },
                     x: { title: { display: true, text: 'Date' } }
                 }
             }
@@ -424,7 +426,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = document.createElement('table');
         const thead = document.createElement('thead');
         const headRow = document.createElement('tr');
-        const unit = window.currentUnit();
+        const unit = shownUnit;
         [['Date', ''], ['#', 'Set number'], [unit, `Weight in ${unit === 'kg' ? 'kilograms' : 'pounds'}`], ['Reps', ''], ['e1RM', `Estimated one-rep max in ${unit}`]].forEach(([h, title]) => {
             const th = cell('th', h);
             if (title) th.title = title;
