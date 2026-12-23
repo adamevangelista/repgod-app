@@ -18,7 +18,8 @@ def test_signup_returns_user_and_starts_session(client):
     body = resp.get_json()
     assert body['email'] == 'new.user@example.com'
     assert body['first_name'] == 'Adam'
-    assert set(body) == {'user_id', 'first_name', 'last_name', 'email'}
+    assert set(body) == {'user_id', 'first_name', 'last_name', 'email', 'unit'}
+    assert body['unit'] == 'lb'
     assert client.get('/api/me').get_json()['user_id'] == body['user_id']
 
 
@@ -92,6 +93,10 @@ def test_login_failures(client):
     ('get', '/api/exercises'), ('get', '/api/exercises/last?name=x'), ('get', '/api/exercises/1/history'),
     ('post', '/api/exercises/1/sets'), ('put', '/api/exercises/1'), ('delete', '/api/exercises/1'),
     ('put', '/api/presets/1'), ('delete', '/api/presets/1'),
+    ('get', '/api/workouts?date=2026-08-11'), ('get', '/api/workouts/1'), ('put', '/api/workouts/1'),
+    ('delete', '/api/workouts/1'), ('get', '/api/summary/week?start=2026-08-09'), ('put', '/api/me/settings'),
+    ('put', '/api/me/password'), ('delete', '/api/me'), ('get', '/api/export/workouts.csv'),
+    ('get', '/api/export/bodyweight.csv'),
 ])
 def test_protected_routes_require_login(client, method, path):
     resp = getattr(client, method)(path, json={})
