@@ -185,6 +185,11 @@ def _handle_unexpected_error(err):
     return "Something went wrong.", 500
 
 
+@app.before_request
+def _reset_request_unit():
+    g.pop('unit', None)
+
+
 @app.after_request
 def _set_headers(response):
     if request.path.startswith('/api/'):
@@ -257,19 +262,40 @@ KG_PER_LB = 0.45359237
 UNITS = ('lb', 'kg')
 
 
+def active_unit():
+    return g.get('unit') or g.user.unit
+
+
+def use_unit(value, present=True):
+    if not present or value is None:
+        return active_unit()
+    if value not in UNITS:
+        raise ApiError(400, "Unit must be lb or kg")
+    g.unit = value
+    return value
+
+
+def use_body_unit(data):
+    return use_unit(data.get('unit'), 'unit' in data)
+
+
+def use_query_unit():
+    return use_unit(request.args.get('unit'), 'unit' in request.args)
+
+
 def to_pounds(value, unit=None):
-    unit = unit or g.user.unit
+    unit = unit or active_unit()
     return value / KG_PER_LB if unit == 'kg' else value
 
 
 def from_pounds(value, unit=None):
-    unit = unit or g.user.unit
+    unit = unit or active_unit()
     converted = value * KG_PER_LB if unit == 'kg' else value
     return round(converted, 2) + 0.0
 
 
 def suggestion_step(reps, unit=None):
-    unit = unit or g.user.unit
+    unit = unit or active_unit()
     if unit == 'kg':
         return 2.5 if reps >= 8 else 1.25 if reps >= 5 else 0
     return 5 if reps >= 8 else 2.5 if reps >= 5 else 0
@@ -599,6 +625,7 @@ def delete_preset(preset_id):
 @app.route('/api/weight', methods=['GET'])
 @login_required
 def get_weight_history():
+    use_query_unit()
     weights = (BodyWeight.query.filter_by(user_id=g.user_id)
                .order_by(BodyWeight.date.desc(), BodyWeight.id.desc()).limit(10).all())
     return jsonify([{"date": w.date.isoformat(), "weight": from_pounds(w.weight)} for w in weights]), 200
@@ -608,13 +635,14 @@ def get_weight_history():
 @login_required
 def log_weight():
     data = json_body()
+    unit = use_body_unit(data)
     weight = parse_float(data.get('weight'), 'Weight', minimum=0, maximum=2000, allow_zero=False)
     raw_date = data.get('date')
     entry_date = parse_date(raw_date) if raw_date not in (None, '') else date.today()
     entry = BodyWeight(user_id=g.user_id, weight=to_pounds(weight), date=entry_date)
     db.session.add(entry)
     db.session.commit()
-    return jsonify({"date": entry.date.isoformat(), "weight": from_pounds(entry.weight)}), 201
+    return jsonify({"date": entry.date.isoformat(), "weight": from_pounds(entry.weight), "unit": unit}), 201
 
 
 def parse_workout_payload(data):
@@ -672,6 +700,7 @@ def workout_json(workout):
         "id": workout.workout_id,
         "title": workout.title,
         "date": workout.workout_date.isoformat(),
+        "unit": active_unit(),
         "exercises": list(exercises.values()),
     }
 
@@ -702,7 +731,9 @@ def keep_unchanged_weights(workout, parsed):
 @app.route('/api/workouts', methods=['POST'])
 @login_required
 def log_workout():
-    title, workout_date, parsed = parse_workout_payload(json_body())
+    data = json_body()
+    use_body_unit(data)
+    title, workout_date, parsed = parse_workout_payload(data)
     workout = Workouts(user_id=g.user_id, title=title, workout_date=workout_date)
     db.session.add(workout)
     db.session.flush()
@@ -714,6 +745,7 @@ def log_workout():
 @app.route('/api/workouts', methods=['GET'])
 @login_required
 def get_workouts_on_date():
+    use_query_unit()
     raw_date = request.args.get('date')
     if not raw_date:
         raise ApiError(400, "Date is required")
@@ -726,6 +758,7 @@ def get_workouts_on_date():
 @app.route('/api/workouts/<int:workout_id>', methods=['GET'])
 @login_required
 def get_workout(workout_id):
+    use_query_unit()
     return jsonify(workout_json(owned_workout(workout_id))), 200
 
 
@@ -733,7 +766,9 @@ def get_workout(workout_id):
 @login_required
 def update_workout(workout_id):
     workout = owned_workout(workout_id)
-    title, workout_date, parsed = parse_workout_payload(json_body())
+    data = json_body()
+    use_body_unit(data)
+    title, workout_date, parsed = parse_workout_payload(data)
     parsed = keep_unchanged_weights(workout, parsed)
     Sets.query.filter_by(workout_id=workout.workout_id).delete(synchronize_session=False)
     workout.title = title
@@ -773,6 +808,7 @@ def get_all_exercises():
 @app.route('/api/exercises/last', methods=['GET'])
 @login_required
 def get_last_performance():
+    unit = use_query_unit()
     name = (request.args.get('name') or '').strip()
     if not name:
         raise ApiError(400, "Exercise name is required")
@@ -792,12 +828,14 @@ def get_last_performance():
         "date": last_workout.workout_date.isoformat(),
         "sets": [{"weight": from_pounds(s.weight), "reps": s.reps} for s in sets],
         "suggestion": suggestion,
+        "unit": unit,
     }), 200
 
 
 @app.route('/api/exercises/<int:exercise_id>/history', methods=['GET'])
 @login_required
 def get_history(exercise_id):
+    use_query_unit()
     exercise = owned_exercise(exercise_id)
     rows = (db.session.query(Workouts.workout_date, Sets.set_number, Sets.weight, Sets.reps)
             .join(Sets, Sets.workout_id == Workouts.workout_id)
@@ -812,6 +850,7 @@ def get_history(exercise_id):
 def add_set_manually(exercise_id):
     exercise = owned_exercise(exercise_id)
     data = json_body()
+    use_body_unit(data)
     set_date = parse_date(data.get('date'))
     weight = parse_float(data.get('weight'), 'Weight')
     reps = parse_int(data.get('reps'), 'Reps', maximum=10000)
