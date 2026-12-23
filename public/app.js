@@ -644,7 +644,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     setFormMessage(err.message);
                 }
             } finally {
-                if (saveBtn) saveBtn.disabled = false;
+                if (saveBtn && !editMissing) saveBtn.disabled = false;
             }
         });
     }

@@ -655,7 +655,7 @@ button.calendar-day:focus-visible { outline: 3px solid var(--color-primary); out
 }
 
 
-input[type="text"], input[type="email"], input[type="date"], input[type="number"], input[type="password"], select { min-height: 44px; }
+input[type="text"], input[type="search"], input[type="email"], input[type="date"], input[type="number"], input[type="password"], select { min-height: 44px; }
 button { min-height: 44px; }
 .delete-ex-btn { min-height: 44px; }
 .draft-banner .btn-tertiary { min-height: 44px; }
