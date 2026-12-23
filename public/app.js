@@ -11,6 +11,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     const timerDisplay = document.getElementById('timer-display');
     const formMessage = document.getElementById('form-message');
     const saveBtn = document.getElementById('save-workout-btn');
+    const deleteWorkoutBtn = document.getElementById('delete-workout-btn');
+    const logHeading = document.getElementById('log-heading');
+    const backLink = document.getElementById('back-link');
+    const presetGroup = document.getElementById('preset-group');
+
+    const editMatch = /^#edit-(\d+)$/.exec(window.location.hash);
+    const editId = editMatch ? Number(editMatch[1]) : null;
+    let editMissing = false;
+
+    window.addEventListener('hashchange', () => {
+        saveDraftNow();
+        window.location.reload();
+    });
+
+    function keyFor(userId) {
+        return editId ? `repgodEditDraft_${userId}_${editId}` : `repgodWorkoutDraft_${userId}`;
+    }
 
     const TIMER_KEY = 'repgodTimerEnd';
     let countdownInterval;
@@ -103,16 +120,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         banner.id = 'draft-banner';
         banner.className = 'draft-banner';
         const text = document.createElement('span');
-        text.textContent = 'Restored your unsaved workout.';
+        text.textContent = editId ? 'Restored your unsaved changes.' : 'Restored your unsaved workout.';
         const discard = document.createElement('button');
         discard.type = 'button';
         discard.className = 'btn-tertiary';
         discard.id = 'discard-draft-btn';
-        discard.textContent = 'Start over';
+        discard.textContent = editId ? 'Undo changes' : 'Start over';
         discard.addEventListener('click', () => {
-            if (!confirm('Discard this unsaved workout?')) return;
+            if (!confirm(editId ? 'Undo your unsaved changes to this workout?' : 'Discard this unsaved workout?')) return;
             clearDraft();
             resetForm();
+            if (editId) loadEditWorkout();
         });
         banner.append(text, discard);
         form.parentNode.insertBefore(banner, form);
@@ -143,8 +161,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         weight.min = '0';
         weight.inputMode = 'decimal';
         weight.className = 'set-weight';
-        weight.placeholder = block.dataset.suggestion || 'lbs';
-        weight.setAttribute('aria-label', 'Weight');
+        weight.placeholder = block.dataset.suggestion || window.currentUnit();
+        weight.setAttribute('aria-label', `Weight in ${window.currentUnit()}`);
 
         const times = document.createElement('span');
         times.className = 'set-times';
@@ -184,7 +202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function fetchLastPerformance(name, block) {
         const perf = block.querySelector('.last-performance');
         const trimmed = name.trim();
-        if (!trimmed) {
+        if (editId || !trimmed) {
             perf.textContent = '';
             return;
         }
@@ -195,10 +213,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const data = await api.get(`/api/exercises/last?name=${encodeURIComponent(trimmed)}`);
             if (block.dataset.lookedUp !== trimmed) return;
-            const sets = (data.sets || []).map(s => `${s.weight}×${s.reps}`).join(', ');
-            let text = `Last (${api.formatDate(data.date)}): ${sets}`;
+            const unit = window.currentUnit();
+            const sets = (data.sets || []).map(s => `${api.formatNumber(s.weight)}×${s.reps}`).join(', ');
+            let text = `Last (${api.formatDate(data.date)}): ${sets} ${unit}`;
             if (data.suggestion !== undefined && data.suggestion !== null) {
-                text += ` · Try ${data.suggestion}`;
+                text += ` · Try ${api.formatNumber(data.suggestion)} ${unit}`;
                 block.dataset.suggestion = String(data.suggestion);
                 block.querySelectorAll('.set-weight').forEach(w => { w.placeholder = String(data.suggestion); });
             }
@@ -206,7 +225,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {
             if (block.dataset.lookedUp !== trimmed) return;
             delete block.dataset.suggestion;
-            block.querySelectorAll('.set-weight').forEach(w => { w.placeholder = 'lbs'; });
+            block.querySelectorAll('.set-weight').forEach(w => { w.placeholder = window.currentUnit(); });
             perf.textContent = e.status === 404 ? 'First time logging this one.' : 'Could not load last performance.';
             perf.classList.add('last-performance-empty');
         }
@@ -400,6 +419,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             saveDraftNow();
             if (saveBtn) saveBtn.disabled = true;
             try {
+                if (editId) {
+                    if (editMissing) throw new api.ApiError('This workout no longer exists.', 404, null);
+                    await api.put(`/api/workouts/${editId}`, payload, { keepOnLogout: true });
+                    clearDraft();
+                    stopTimer();
+                    api.flash('Workout updated');
+                    window.location.href = '/dashboard';
+                    return;
+                }
                 await api.post('/api/workouts', payload, { keepOnLogout: true });
                 clearDraft();
                 resetForm();
@@ -507,27 +535,105 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (savedTimerEnd && savedTimerEnd > Date.now()) runTimer(savedTimerEnd);
     else localStorage.removeItem(TIMER_KEY);
 
-    const cached = window.cachedUser();
-    if (cached) {
-        draftKey = `repgodWorkoutDraft_${cached.user_id}`;
-        restoreDraft();
+    function setupEditMode() {
+        if (!editId) return;
+        document.body.classList.add('editing-workout');
+        document.title = 'RepGod - Edit Workout';
+        if (logHeading) logHeading.textContent = 'Edit workout';
+        if (backLink) backLink.textContent = '← Cancel and go back';
+        if (presetGroup) presetGroup.hidden = true;
+        if (saveBtn) saveBtn.textContent = 'Save changes';
+        if (deleteWorkoutBtn) deleteWorkoutBtn.hidden = false;
     }
+
+    async function loadEditWorkout() {
+        setFormMessage('Loading workout…', 'success');
+        let workout;
+        try {
+            workout = await api.get(`/api/workouts/${editId}`);
+        } catch (e) {
+            if (e.status === 401) return;
+            if (e.status === 404) {
+                editMissing = true;
+                setFormMessage('This workout no longer exists. It may have been deleted.');
+                if (saveBtn) saveBtn.disabled = true;
+                if (deleteWorkoutBtn) deleteWorkoutBtn.disabled = true;
+            } else {
+                setFormMessage(e.message);
+            }
+            return;
+        }
+        setFormMessage('');
+        restoringDraft = true;
+        exercisesContainer.replaceChildren();
+        if (titleInput) titleInput.value = workout.title || '';
+        if (dateInput) dateInput.value = workout.date || api.today();
+        (workout.exercises || []).forEach(ex => {
+            addExerciseBlock(ex.name, (ex.sets || []).map(st => ({ weight: st.weight, reps: st.reps })));
+        });
+        restoringDraft = false;
+    }
+
+    async function initForm(userId) {
+        draftKey = keyFor(userId);
+        if (editId) {
+            if (!restoreDraft()) await loadEditWorkout();
+        } else {
+            restoreDraft();
+        }
+    }
+
+    if (deleteWorkoutBtn) {
+        deleteWorkoutBtn.addEventListener('click', async () => {
+            if (!editId) return;
+            if (!confirm('Delete this workout?\nIts sets will be permanently removed.')) return;
+            deleteWorkoutBtn.disabled = true;
+            try {
+                await api.del(`/api/workouts/${editId}`, { keepOnLogout: true });
+                clearDraft();
+                api.flash('Workout deleted');
+                window.location.href = '/dashboard';
+            } catch (e) {
+                deleteWorkoutBtn.disabled = false;
+                setFormMessage(e.message);
+            }
+        });
+    }
+
+    document.addEventListener('repgod:unitchange', () => {
+        document.querySelectorAll('.exercise-block').forEach(block => {
+            delete block.dataset.lookedUp;
+            delete block.dataset.suggestion;
+            block.querySelectorAll('.set-weight').forEach(w => {
+                w.placeholder = window.currentUnit();
+                w.setAttribute('aria-label', `Weight in ${window.currentUnit()}`);
+            });
+            const name = block.querySelector('.ex-name').value;
+            if (name.trim()) fetchLastPerformance(name, block);
+        });
+    });
+
+    setupEditMode();
+
+    const cached = window.cachedUser();
+    const firstLoad = cached ? initForm(cached.user_id) : Promise.resolve();
 
     loadUserExercises();
     presetManager.load();
+    await firstLoad;
 
     const user = await window.repgodUser;
     if (!user) return;
-    const serverKey = `repgodWorkoutDraft_${user.user_id}`;
+    const serverKey = keyFor(user.user_id);
     if (serverKey !== draftKey) {
         if (draftKey) {
             resetForm();
+            await initForm(user.user_id);
+        } else if (!editId && draftHasContent(collectDraft())) {
             draftKey = serverKey;
-            restoreDraft();
+            saveDraftNow();
         } else {
-            draftKey = serverKey;
-            if (draftHasContent(collectDraft())) saveDraftNow();
-            else restoreDraft();
+            await initForm(user.user_id);
         }
     }
 });

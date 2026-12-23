@@ -23,15 +23,15 @@
     <div class="header-bar">
         <h1>RepGod</h1>
         <div class="user-info">
-            <span id="welcome-message"></span>
+            <a href="/account" id="welcome-message" class="user-name-link" title="Account settings"></a>
             <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
             <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
         </div>
     </div>
-    <p>Log today's workout.</p>
-    <a href="/dashboard" class="nav-link">&larr; Back to Dashboard</a>
+    <h2 id="log-heading" class="log-heading">Log today's workout</h2>
+    <a href="/dashboard" class="nav-link" id="back-link">&larr; Back to Dashboard</a>
 
-    <div class="form-group">
+    <div class="form-group" id="preset-group">
         <label for="preset-selector">Load a Preset</label>
         <select id="preset-selector">
             <option value="">-- Select a Preset --</option>
@@ -66,6 +66,9 @@
         <div id="form-message" class="form-message" role="alert"></div>
         <button type="submit" class="btn-primary" id="save-workout-btn">
             Save Workout
+        </button>
+        <button type="button" class="btn-danger-outline" id="delete-workout-btn" hidden>
+            Delete workout
         </button>
     </form>
 </main>
