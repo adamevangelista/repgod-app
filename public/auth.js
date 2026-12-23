@@ -36,7 +36,7 @@ function cacheUser(user) {
     localStorage.setItem('repgodUnit', user.unit === 'kg' ? 'kg' : 'lb');
     if (window.currentUnit() !== before) {
         window.applyUnitLabels();
-        document.dispatchEvent(new CustomEvent('repgod:unitchange', { detail: { unit: window.currentUnit() } }));
+        document.dispatchEvent(new CustomEvent('repgod:unitchange', { detail: { unit: window.currentUnit(), from: before } }));
     }
 }
 
