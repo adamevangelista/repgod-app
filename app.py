@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import os
+import re
 import sqlite3
 from datetime import date, timedelta
 from functools import wraps
@@ -637,7 +638,7 @@ def parse_workout_payload(data):
             raise ApiError(400, f"Every set of {name} needs a weight and reps")
         weight = parse_float(s.get('weight'), f"Weight for {name}")
         reps = parse_int(s.get('reps'), f"Reps for {name}", maximum=10000)
-        parsed.append((name, to_pounds(weight), reps))
+        parsed.append((name, to_pounds(weight), reps, weight))
 
     if not parsed:
         raise ApiError(400, "Add at least one set with an exercise name before saving")
@@ -647,7 +648,7 @@ def parse_workout_payload(data):
 def add_workout_sets(workout, parsed):
     exercises = {}
     counters = {}
-    for name, weight, reps in parsed:
+    for name, weight, reps, _ in parsed:
         key = exercise_key(name)
         if key not in exercises:
             exercises[key] = get_or_create_exercise(name)
@@ -673,6 +674,29 @@ def workout_json(workout):
         "date": workout.workout_date.isoformat(),
         "exercises": list(exercises.values()),
     }
+
+
+def keep_unchanged_weights(workout, parsed):
+    rows = (db.session.query(Sets.set_number, Sets.weight, Exercises.exercise_name)
+            .join(Exercises, Exercises.exercise_id == Sets.exercise_id)
+            .filter(Sets.workout_id == workout.workout_id)
+            .order_by(Sets.set_number.asc(), Sets.set_id.asc()).all())
+    existing = {}
+    for row in rows:
+        existing.setdefault(exercise_key(row.exercise_name), []).append(row.weight)
+
+    kept = []
+    positions = {}
+    for name, pounds, reps, entered in parsed:
+        key = exercise_key(name)
+        position = positions.get(key, 0)
+        positions[key] = position + 1
+        stored = existing.get(key, [])
+        shown = round(entered, 2)
+        candidates = stored[position:position + 1] + stored
+        match = next((w for w in candidates if from_pounds(w) == shown), None)
+        kept.append((name, match if match is not None else pounds, reps, entered))
+    return kept
 
 
 @app.route('/api/workouts', methods=['POST'])
@@ -710,6 +734,7 @@ def get_workout(workout_id):
 def update_workout(workout_id):
     workout = owned_workout(workout_id)
     title, workout_date, parsed = parse_workout_payload(json_body())
+    parsed = keep_unchanged_weights(workout, parsed)
     Sets.query.filter_by(workout_id=workout.workout_id).delete(synchronize_session=False)
     workout.title = title
     workout.workout_date = workout_date
@@ -898,7 +923,7 @@ def week_summary():
                      .filter(Exercises.exercise_id.in_(list(best_this_week))).all())
         for exercise_id, (_, row) in best_this_week.items():
             previous = earlier.get(exercise_id)
-            if previous is not None and row.weight > previous:
+            if previous is not None and from_pounds(row.weight) > from_pounds(previous):
                 prs.append({"exercise": names[exercise_id], "weight": from_pounds(row.weight),
                             "reps": row.reps, "date": row.workout_date.isoformat()})
         prs.sort(key=lambda item: (item["exercise"].lower(), item["exercise"]))
@@ -924,13 +949,23 @@ def csv_cell(value):
     return text_value
 
 
+def export_date():
+    raw = request.args.get('today')
+    if raw and re.fullmatch(r'\d{4}-\d{2}-\d{2}', raw):
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            pass
+    return date.today().isoformat()
+
+
 def csv_response(header, rows, name):
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(header)
     for row in rows:
         writer.writerow([csv_cell(value) for value in row])
-    filename = f"repgod-{name}-{date.today().isoformat()}.csv"
+    filename = f"repgod-{name}-{export_date()}.csv"
     return Response(buffer.getvalue(), content_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{filename}"'})
 
