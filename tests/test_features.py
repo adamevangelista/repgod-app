@@ -188,6 +188,45 @@ def test_other_users_workouts_are_404(client, make_client):
     assert client.get(f'/api/workouts/{wid}').get_json()['exercises'][0]['sets'][0]['weight'] == 135.0
 
 
+def test_unchanged_weights_survive_an_edit_in_kg(client):
+    signup(client)
+    saved = log_workout(client, [{'name': 'Bench', 'weight': 135, 'reps': 5},
+                                 {'name': 'Bench', 'weight': 140, 'reps': 5}], date='2026-12-21').get_json()
+    set_unit(client, 'kg')
+    shown = client.get(f"/api/workouts/{saved['id']}").get_json()['exercises'][0]['sets']
+    assert [s['weight'] for s in shown] == [61.23, 63.5]
+    resp = client.put(f"/api/workouts/{saved['id']}", json={
+        'title': 'Renamed', 'date': '2026-12-21',
+        'sets': [{'name': 'Bench', 'weight': 61.23, 'reps': 5}, {'name': 'Bench', 'weight': 63.5, 'reps': 5}]})
+    assert resp.status_code == 200
+    set_unit(client, 'lb')
+    weights = [s['weight'] for s in client.get(f"/api/workouts/{saved['id']}").get_json()['exercises'][0]['sets']]
+    assert weights == [135.0, 140.0]
+    assert Sets.query.order_by(Sets.set_number).first().weight == 135.0
+    assert week(client, '2026-12-20')['volume'] == 1375.0
+
+
+def test_reordered_unchanged_weights_are_kept(client):
+    signup(client)
+    saved = log_workout(client, [{'name': 'Bench', 'weight': 135, 'reps': 5},
+                                 {'name': 'Bench', 'weight': 225, 'reps': 3}]).get_json()
+    set_unit(client, 'kg')
+    client.put(f"/api/workouts/{saved['id']}", json={
+        'title': 'x', 'date': '2026-08-11',
+        'sets': [{'name': 'bench', 'weight': 102.06, 'reps': 3}, {'name': 'Bench', 'weight': 61.23, 'reps': 5}]})
+    assert sorted(s.weight for s in Sets.query.all()) == [135.0, 225.0]
+
+
+def test_changed_weights_still_convert_after_an_edit_in_kg(client):
+    signup(client)
+    saved = log_workout(client, [{'name': 'Bench', 'weight': 135, 'reps': 5}]).get_json()
+    set_unit(client, 'kg')
+    client.put(f"/api/workouts/{saved['id']}", json={
+        'title': 'x', 'date': '2026-08-11', 'sets': [{'name': 'Bench', 'weight': 62.5, 'reps': 5}]})
+    assert Sets.query.one().weight == pytest.approx(62.5 / 0.45359237)
+    assert client.get(f"/api/workouts/{saved['id']}").get_json()['exercises'][0]['sets'][0]['weight'] == 62.5
+
+
 def week(client, start):
     resp = client.get(f'/api/summary/week?start={start}')
     assert resp.status_code == 200, resp.get_json()
@@ -258,6 +297,26 @@ def test_personal_records_are_sorted_and_capped(client):
     prs = week(client, '2026-12-20')['prs']
     assert len(prs) == 10
     assert [p['exercise'] for p in prs] == sorted(names)[:10]
+
+
+def test_no_false_record_when_weights_look_equal_in_kg(client):
+    signup(client)
+    log_workout(client, [{'name': 'Squat', 'weight': 220.46, 'reps': 5}], date='2026-12-10')
+    set_unit(client, 'kg')
+    log_workout(client, [{'name': 'Squat', 'weight': 100, 'reps': 5}], date='2026-12-21')
+    assert week(client, '2026-12-20')['prs'] == []
+    log_workout(client, [{'name': 'Squat', 'weight': 100.01, 'reps': 5}], date='2026-12-22')
+    assert week(client, '2026-12-20')['prs'][0]['weight'] == 100.01
+
+
+def test_no_false_record_when_weights_look_equal_in_lb(client):
+    signup(client)
+    log_workout(client, [{'name': 'Squat', 'weight': 220.46, 'reps': 5}], date='2026-12-10')
+    set_unit(client, 'kg')
+    log_workout(client, [{'name': 'Squat', 'weight': 100, 'reps': 5}], date='2026-12-21')
+    set_unit(client, 'lb')
+    assert Sets.query.order_by(Sets.set_id.desc()).first().weight > 220.46
+    assert week(client, '2026-12-20')['prs'] == []
 
 
 def test_personal_records_in_kg(client):
@@ -366,6 +425,18 @@ def test_bodyweight_csv_oldest_first(client):
     client.post('/api/weight', json={'weight': 181, 'date': '2026-08-12'})
     client.post('/api/weight', json={'weight': 182.25, 'date': '2026-08-01'})
     assert _csv(client.get('/api/export/bodyweight.csv'))[1:] == [['2026-08-01', '182.25', 'lb'], ['2026-08-12', '181', 'lb']]
+
+
+@pytest.mark.parametrize('path,name', [('/api/export/workouts.csv', 'workouts'),
+                                       ('/api/export/bodyweight.csv', 'bodyweight')])
+def test_csv_filename_uses_the_phones_date(client, path, name):
+    signup(client)
+    resp = client.get(f'{path}?today=2031-01-02')
+    assert resp.headers['Content-Disposition'] == f'attachment; filename="repgod-{name}-2031-01-02.csv"'
+    for bad in ('2031-13-40', '01/02/2031', '2031-01-02"; x=y', ''):
+        header = client.get(path, query_string={'today': bad}).headers['Content-Disposition']
+        assert re.fullmatch(rf'attachment; filename="repgod-{name}-\d{{4}}-\d{{2}}-\d{{2}}\.csv"', header)
+        assert '2031-01-02' not in header
 
 
 def test_csv_requires_login(client):
