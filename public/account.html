@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RepGod - Account</title>
+    <link rel="stylesheet" href="style.css">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="RepGod">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#007aff">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/icon-192.png">
+</head>
+<body>
+<script src="api.js"></script>
+<script src="auth.js"></script>
+
+<main class="account-main">
+    <div class="header-bar">
+        <h1>RepGod</h1>
+        <div class="user-info">
+            <a href="/account" id="welcome-message" class="user-name-link" title="Account settings" aria-current="page"></a>
+            <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
+            <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
+        </div>
+    </div>
+
+    <h2 class="log-heading">Account</h2>
+    <p id="account-email" class="muted-text"></p>
+    <a href="/dashboard" class="nav-link">&larr; Back to Dashboard</a>
+
+    <section class="account-section" aria-labelledby="units-title">
+        <h3 id="units-title">Units</h3>
+        <p class="muted-text">Every weight in the app shows in this unit. Your logged workouts convert automatically.</p>
+        <div class="segmented" role="radiogroup" aria-labelledby="units-title">
+            <button type="button" class="segmented-btn" role="radio" data-unit="lb" aria-checked="true">Pounds (lb)</button>
+            <button type="button" class="segmented-btn" role="radio" data-unit="kg" aria-checked="false">Kilograms (kg)</button>
+        </div>
+        <div id="units-message" class="form-message" role="status"></div>
+    </section>
+
+    <section class="account-section" aria-labelledby="password-title">
+        <h3 id="password-title">Change password</h3>
+        <form id="password-form" novalidate>
+            <input type="text" name="username" autocomplete="username" id="password-username" hidden>
+            <div class="form-group">
+                <label for="current-password">Current password</label>
+                <input type="password" id="current-password" autocomplete="current-password" required>
+            </div>
+            <div class="form-group">
+                <label for="new-password">New password</label>
+                <input type="password" id="new-password" autocomplete="new-password" minlength="8" required>
+                <span class="field-hint">At least 8 characters. Other devices will be logged out.</span>
+            </div>
+            <div class="form-group">
+                <label for="confirm-password">Repeat new password</label>
+                <input type="password" id="confirm-password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <div id="password-message" class="form-message" role="alert"></div>
+            <button type="submit" class="btn-primary" id="password-btn">Change password</button>
+        </form>
+    </section>
+
+    <section class="account-section" aria-labelledby="export-title">
+        <h3 id="export-title">Export your data</h3>
+        <p class="muted-text">Download a spreadsheet file (CSV) you can open in Excel, Numbers or Google Sheets.</p>
+        <div class="export-links">
+            <a class="btn-secondary export-link" id="export-workouts" href="/api/export/workouts.csv" download>Workouts (CSV)</a>
+            <a class="btn-secondary export-link" id="export-bodyweight" href="/api/export/bodyweight.csv" download>Body weight (CSV)</a>
+        </div>
+    </section>
+
+    <section class="account-section account-danger" aria-labelledby="delete-title">
+        <h3 id="delete-title">Delete account</h3>
+        <p class="muted-text">This permanently deletes your account and every workout, preset and body weight entry. It can’t be undone. Export your data first if you want a copy.</p>
+        <form id="delete-form" novalidate>
+            <div class="form-group">
+                <label for="delete-password">Password</label>
+                <input type="password" id="delete-password" autocomplete="current-password" required>
+            </div>
+            <div class="form-group">
+                <label for="delete-confirm">Type DELETE to confirm</label>
+                <input type="text" id="delete-confirm" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            </div>
+            <div id="delete-message" class="form-message" role="alert"></div>
+            <button type="submit" class="btn-danger" id="delete-btn" disabled>Delete my account</button>
+        </form>
+    </section>
+</main>
+
+<script src="account.js"></script>
+</body>
+</html>

@@ -23,15 +23,20 @@
     <div class="header-bar">
         <h1>RepGod</h1>
         <div class="user-info">
-            <span id="welcome-message"></span>
+            <a href="/account" id="welcome-message" class="user-name-link" title="Account settings"></a>
             <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
             <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
         </div>
     </div>
-    <p>Log today's workout.</p>
-    <a href="/dashboard" class="nav-link">&larr; Back to Dashboard</a>
+    <div class="log-heading-row">
+        <h2 id="log-heading" class="log-heading">Log today's workout</h2>
+        <button id="settings-fab" class="fab-inline" type="button" title="Settings" aria-label="Settings">
+            <svg class="fab-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+    </div>
+    <a href="/dashboard" class="nav-link" id="back-link">&larr; Back to Dashboard</a>
 
-    <div class="form-group">
+    <div class="form-group" id="preset-group">
         <label for="preset-selector">Load a Preset</label>
         <select id="preset-selector">
             <option value="">-- Select a Preset --</option>
@@ -67,14 +72,14 @@
         <button type="submit" class="btn-primary" id="save-workout-btn">
             Save Workout
         </button>
+        <button type="button" class="btn-danger-outline" id="delete-workout-btn" hidden>
+            Delete workout
+        </button>
     </form>
 </main>
 
 <div id="timer-display" class="timer-display-hide" role="button" tabindex="0" aria-label="Rest timer, tap to stop">0:00</div>
 
-<button id="settings-fab" type="button" title="Settings" aria-label="Settings">
-    <svg class="fab-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-</button>
 
 <div id="settings-modal" class="modal-overlay">
     <div class="modal-content">

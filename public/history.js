@@ -16,6 +16,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const dataWeightInput = document.getElementById('add-data-weight');
     const dataRepsInput = document.getElementById('add-data-reps');
     const dataExNameDisplay = document.getElementById('add-data-ex-name');
+    const searchInput = document.getElementById('exercise-search');
+    const clearSearchBtn = document.getElementById('clear-search-btn');
+    const menuBtn = document.getElementById('exercise-menu-btn');
+    const menu = document.getElementById('exercise-menu');
+    const renameBtn = document.getElementById('rename-exercise-btn');
+    const deleteBtn = document.getElementById('delete-exercise-btn');
 
     const CHART_SRC = 'https://cdn.jsdelivr.net/npm/chart.js@4';
     const CHART_TIMEOUT_MS = 8000;
@@ -23,6 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let myChart = null;
     let exercises = [];
+    let presets = [];
     let current = null;
     let pendingGraph = null;
     let chartState = typeof window.Chart !== 'undefined' ? 'ready' : 'loading';
@@ -61,6 +68,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (messageArea) messageArea.textContent = text || '';
     }
 
+    let dataUnit = window.currentUnit();
+    let shownUnit = window.currentUnit();
+
     function closeDataModal() {
         if (dataModal) dataModal.style.display = 'none';
     }
@@ -70,7 +80,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!current) return;
             if (dataExNameDisplay) dataExNameDisplay.textContent = current.name;
             if (dataDateInput) dataDateInput.value = api.today();
-            if (dataWeightInput) dataWeightInput.value = '';
+            dataUnit = window.currentUnit();
+            if (dataWeightInput) {
+                dataWeightInput.value = '';
+                dataWeightInput.placeholder = `Weight (${dataUnit})`;
+                dataWeightInput.setAttribute('aria-label', `Weight in ${dataUnit}`);
+            }
             if (dataRepsInput) dataRepsInput.value = '';
             setDataMessage('');
             if (dataModal) dataModal.style.display = 'flex';
@@ -101,7 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             try {
-                await api.post(`/api/exercises/${current.id}/sets`, { date, weight, reps });
+                await api.post(`/api/exercises/${current.id}/sets`, { date, weight, reps, unit: dataUnit });
                 closeDataModal();
                 api.toast('Set added');
                 loadExerciseHistory(current);
@@ -111,12 +126,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadAllExercises(selectId) {
         if (!exerciseListContainer) return;
+        const presetsRequest = api.get('/api/presets').catch(() => []);
         try {
             exercises = await api.get('/api/exercises');
         } catch (e) {
             if (e.status !== 401) showMessage(e.message);
             return;
         }
+        presets = await presetsRequest;
         renderExerciseList();
         if (exercises.length === 0) {
             current = null;
@@ -127,7 +144,62 @@ document.addEventListener('DOMContentLoaded', () => {
         loadExerciseHistory(pick);
     }
 
+    const keyOf = name => String(name || '').trim().toLowerCase();
+
+    function exerciseButton(ex) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = ex.name;
+        button.className = 'btn-secondary exercise-btn';
+        button.dataset.id = String(ex.id);
+        if (current && current.id === ex.id) button.classList.add('active');
+        button.setAttribute('aria-pressed', current && current.id === ex.id ? 'true' : 'false');
+        button.addEventListener('click', () => loadExerciseHistory(ex, { scroll: true }));
+        return button;
+    }
+
+    function groupSection(title, list) {
+        const section = document.createElement('section');
+        section.className = 'exercise-group';
+        const heading = document.createElement('h4');
+        heading.className = 'exercise-group-title';
+        heading.textContent = title;
+        const items = document.createElement('div');
+        items.className = 'exercise-group-list';
+        items.append(...list.map(exerciseButton));
+        section.append(heading, items);
+        return section;
+    }
+
+    function groupedExercises() {
+        const byKey = new Map(exercises.map(ex => [keyOf(ex.name), ex]));
+        const placed = new Set();
+        const groups = [];
+        presets.forEach(p => {
+            const members = [];
+            (p.exercises || []).forEach(name => {
+                const ex = byKey.get(keyOf(name));
+                if (ex && !placed.has(ex.id)) {
+                    placed.add(ex.id);
+                    members.push(ex);
+                }
+            });
+            if (members.length) groups.push([p.name, members]);
+        });
+        const others = exercises.filter(ex => !placed.has(ex.id));
+        if (others.length) {
+            const otherLabel = groups.length ? 'Not in a preset' : 'All exercises';
+            const existing = groups.find(([name]) => name.trim().toLowerCase() === otherLabel.toLowerCase());
+            if (existing) existing[1].push(...others);
+            else groups.push([otherLabel, others]);
+        }
+        return groups;
+    }
+
     function renderExerciseList() {
+        if (!exerciseListContainer) return;
+        const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        if (clearSearchBtn) clearSearchBtn.hidden = !query;
         if (exercises.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'muted-text';
@@ -135,47 +207,104 @@ document.addEventListener('DOMContentLoaded', () => {
             exerciseListContainer.replaceChildren(empty);
             return;
         }
-        exerciseListContainer.replaceChildren(...exercises.map(ex => {
-            const item = document.createElement('div');
-            item.className = 'exercise-item';
+        if (query) {
+            const matches = exercises.filter(ex => ex.name.toLowerCase().includes(query));
+            if (!matches.length) {
+                const none = document.createElement('p');
+                none.className = 'muted-text';
+                none.textContent = `No exercises match “${searchInput.value.trim()}”.`;
+                exerciseListContainer.replaceChildren(none);
+                return;
+            }
+            const list = document.createElement('div');
+            list.className = 'exercise-group-list';
+            list.append(...matches.map(exerciseButton));
+            exerciseListContainer.replaceChildren(list);
+            return;
+        }
+        exerciseListContainer.replaceChildren(...groupedExercises().map(([title, list]) => groupSection(title, list)));
+    }
 
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = ex.name;
-            button.className = 'btn-secondary exercise-btn';
-            button.dataset.id = String(ex.id);
-            button.addEventListener('click', () => loadExerciseHistory(ex));
-
-            const renameBtn = document.createElement('button');
-            renameBtn.type = 'button';
-            renameBtn.textContent = 'Rename';
-            renameBtn.className = 'btn-tertiary edit-btn';
-            renameBtn.addEventListener('click', () => renameExercise(ex));
-
-            const deleteBtn = document.createElement('button');
-            deleteBtn.type = 'button';
-            deleteBtn.textContent = 'Delete';
-            deleteBtn.className = 'btn-tertiary delete-btn';
-            deleteBtn.addEventListener('click', () => deleteExercise(ex));
-
-            item.append(button, renameBtn, deleteBtn);
-            return item;
-        }));
+    if (searchInput) {
+        searchInput.addEventListener('input', renderExerciseList);
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const first = exerciseListContainer.querySelector('.exercise-btn');
+                if (first) first.click();
+            }
+            if (e.key === 'Escape' && searchInput.value) {
+                searchInput.value = '';
+                renderExerciseList();
+            }
+        });
+    }
+    if (clearSearchBtn) {
+        clearSearchBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            renderExerciseList();
+            searchInput.focus();
+        });
     }
 
     function markActive(id) {
         document.querySelectorAll('.exercise-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.id === String(id));
+            const on = b.dataset.id === String(id);
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
     }
 
-    async function loadExerciseHistory(ex) {
+    function setMenu(open) {
+        if (!menu || !menuBtn) return;
+        menu.hidden = !open;
+        menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            const first = menu.querySelector('[role="menuitem"]');
+            if (first) first.focus();
+        }
+    }
+
+    if (menuBtn) {
+        menuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setMenu(menu.hidden);
+        });
+    }
+    if (menu) {
+        menu.addEventListener('focusout', (e) => {
+            const next = e.relatedTarget;
+            if (!menu.hidden && next && !menu.contains(next) && next !== menuBtn) setMenu(false);
+        });
+        menu.addEventListener('keydown', (e) => {
+            const items = [...menu.querySelectorAll('[role="menuitem"]')];
+            const i = items.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+        });
+    }
+    document.addEventListener('click', (e) => {
+        if (menu && !menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) setMenu(false);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && menu && !menu.hidden) {
+            setMenu(false);
+            if (menuBtn) menuBtn.focus();
+        }
+    });
+    if (renameBtn) renameBtn.addEventListener('click', () => { setMenu(false); if (current) renameExercise(current); });
+    if (deleteBtn) deleteBtn.addEventListener('click', () => { setMenu(false); if (current) deleteExercise(current); });
+
+    async function loadExerciseHistory(ex, { scroll = false } = {}) {
         showMessage('');
         current = ex;
         markActive(ex.id);
+        setMenu(false);
+        if (menuBtn) menuBtn.setAttribute('aria-label', `More actions for ${ex.name}`);
         let history;
         try {
-            history = await api.get(`/api/exercises/${ex.id}/history`);
+            shownUnit = window.currentUnit();
+            history = await api.get(`/api/exercises/${ex.id}/history?unit=${encodeURIComponent(shownUnit)}`);
         } catch (e) {
             if (e.status !== 401) showMessage(e.message);
             return;
@@ -184,6 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (resultsArea) resultsArea.style.display = 'block';
         if (chartTitle) chartTitle.textContent = `Progress for ${ex.name}`;
         renderTable(history);
+        if (scroll && resultsArea) resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
         if (history.length === 0) {
             pendingGraph = null;
             if (myChart) { myChart.destroy(); myChart = null; }
@@ -269,7 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
-                    y: { beginAtZero: false, title: { display: true, text: 'Est. 1RM (lbs)' } },
+                    y: { beginAtZero: false, title: { display: true, text: `Est. 1RM (${shownUnit})` } },
                     x: { title: { display: true, text: 'Date' } }
                 }
             }
@@ -296,7 +426,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const table = document.createElement('table');
         const thead = document.createElement('thead');
         const headRow = document.createElement('tr');
-        [['Date', ''], ['#', 'Set number'], ['Lbs', 'Weight in pounds'], ['Reps', ''], ['e1RM', 'Estimated one-rep max']].forEach(([h, title]) => {
+        const unit = shownUnit;
+        [['Date', ''], ['#', 'Set number'], [unit, `Weight in ${unit === 'kg' ? 'kilograms' : 'pounds'}`], ['Reps', ''], ['e1RM', `Estimated one-rep max in ${unit}`]].forEach(([h, title]) => {
             const th = cell('th', h);
             if (title) th.title = title;
             headRow.appendChild(th);
@@ -320,7 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 row.append(
                     cell('td', api.formatDate(set.workout_date, true)),
                     cell('td', String(set.set_number)),
-                    cell('td', String(set.weight)),
+                    cell('td', api.formatNumber(set.weight)),
                     cell('td', String(set.reps))
                 );
                 const e1rmCell = cell('td', calculateOneRepMax(set.weight, set.reps).toFixed(1));
@@ -336,6 +467,9 @@ document.addEventListener('DOMContentLoaded', () => {
         table.append(thead, tbody);
         tableContainer.replaceChildren(table);
     }
+
+    document.addEventListener('repgod:unitchange', () => { if (current) loadExerciseHistory(current); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) loadAllExercises(current ? current.id : undefined); });
 
     loadAllExercises();
     loadChartLibrary();
