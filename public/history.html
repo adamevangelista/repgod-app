@@ -23,7 +23,7 @@
         <div class="header-bar">
             <h1>RepGod</h1>
             <div class="user-info">
-                <span id="welcome-message"></span>
+                <a href="/account" id="welcome-message" class="user-name-link" title="Account settings"></a>
                 <button id="theme-toggle-btn" class="btn-tertiary" type="button" title="Toggle dark mode">&#9789;</button>
                 <button id="logout-btn" type="button" class="btn-tertiary">Logout</button>
             </div>
@@ -33,8 +33,12 @@
         <a href="/dashboard" class="nav-link">&larr; Back to Dashboard</a>
 
         <div class="form-group">
-            <label>Select an Exercise:</label>
-            <div id="exercise-list-container">
+            <label for="exercise-search">Select an exercise</label>
+            <div class="search-box">
+                <input type="search" id="exercise-search" placeholder="Search exercises" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+                <button type="button" id="clear-search-btn" class="search-clear-btn" aria-label="Clear search" hidden>&times;</button>
+            </div>
+            <div id="exercise-list-container" aria-live="polite">
             </div>
         </div>
         <div id="message-area" class="form-message form-message-error" role="alert"></div>
@@ -43,6 +47,13 @@
             <hr>
             <div class="chart-header">
                 <h2 id="chart-title"></h2>
+                <div class="ex-menu">
+                    <button id="exercise-menu-btn" type="button" class="ex-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="exercise-menu" aria-label="More actions">&#8943;</button>
+                    <div id="exercise-menu" class="ex-menu-list" role="menu" hidden>
+                        <button type="button" role="menuitem" id="rename-exercise-btn">Rename</button>
+                        <button type="button" role="menuitem" id="delete-exercise-btn" class="ex-menu-danger">Delete</button>
+                    </div>
+                </div>
                 <button id="open-add-data-btn" type="button" class="btn-secondary">+ Add Data</button>
             </div>
 
@@ -69,7 +80,7 @@
                 <input type="date" id="add-data-date">
             </div>
             <div class="weight-input-group">
-                <input type="number" id="add-data-weight" placeholder="Weight" step="any" min="0" inputmode="decimal">
+                <input type="number" id="add-data-weight" placeholder="Weight (lb)" data-unit-placeholder="Weight ({unit})" step="any" min="0" inputmode="decimal" aria-label="Weight">
                 <input type="number" id="add-data-reps" placeholder="Reps" min="0" step="1" inputmode="numeric">
             </div>
             <div id="add-data-message" class="form-message form-message-error" role="alert"></div>
