@@ -94,10 +94,19 @@ document.addEventListener('DOMContentLoaded', () => {
             weekEls.volume.textContent = compactVolume(s.volume);
             weekEls.volume.title = `${api.formatNumber(s.volume)} ${s.unit || window.currentUnit()}`;
             const streak = Number(s.streak_weeks) || 0;
+            const thisWeek = Number(s.workouts) || 0;
             if (weekEls.streak) {
-                weekEls.streak.textContent = streak > 1
-                    ? `${streak}-week streak. Keep it going.`
-                    : streak === 1 ? 'You trained this week. Come back next week to start a streak.' : 'No workouts yet this week.';
+                let text;
+                if (thisWeek > 0) {
+                    text = streak > 1
+                        ? `${streak}-week streak. Keep it going.`
+                        : 'You trained this week. Come back next week to start a streak.';
+                } else if (streak > 0) {
+                    text = `${streak}-week streak. Log a workout this week to keep it going.`;
+                } else {
+                    text = 'No workouts yet this week.';
+                }
+                weekEls.streak.textContent = text;
             }
             renderPRs(s.prs || [], s.unit || window.currentUnit());
         } catch (e) {
