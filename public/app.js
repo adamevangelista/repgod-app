@@ -19,6 +19,71 @@ document.addEventListener('DOMContentLoaded', async () => {
     const editMatch = /^#edit-(\d+)$/.exec(window.location.hash);
     const editId = editMatch ? Number(editMatch[1]) : null;
     let editMissing = false;
+    let editLoaded = false;
+    let editBase = null;
+    let dirty = false;
+    let suppressDraft = false;
+
+    const LB_PER_KG = 2.20462262;
+    const EDIT_DRAFT_PREFIX = 'repgodEditDraft_';
+    const EDIT_DRAFT_MAX_AGE = 14 * 24 * 60 * 60 * 1000;
+
+    function convertWeightValue(value, from, to) {
+        if (from === to || value === '' || value === null || value === undefined) return value;
+        const n = Number(value);
+        if (!Number.isFinite(n)) return value;
+        const converted = from === 'lb' && to === 'kg' ? n / LB_PER_KG : n * LB_PER_KG;
+        return String(Math.round(converted * 100) / 100);
+    }
+
+    function convertDraftWeights(d, from, to) {
+        (d.exercises || []).forEach(ex => (ex.sets || []).forEach(st => {
+            st.weight = convertWeightValue(st.weight, from, to);
+        }));
+        return d;
+    }
+
+    function fingerprint(d) {
+        return JSON.stringify({
+            title: String((d && d.title) || ''),
+            date: String((d && d.date) || ''),
+            exercises: ((d && d.exercises) || []).map(ex => ({
+                name: String(ex.name || ''),
+                sets: (ex.sets || []).map(st => [String(st.weight ?? ''), String(st.reps ?? '')])
+            }))
+        });
+    }
+
+    function workoutToDraft(workout) {
+        return {
+            title: workout.title || '',
+            date: workout.date || '',
+            exercises: (workout.exercises || []).map(ex => ({
+                name: ex.name,
+                sets: (ex.sets || []).map(st => ({ weight: String(st.weight), reps: String(st.reps) }))
+            }))
+        };
+    }
+
+    function markDirty() {
+        dirty = true;
+    }
+
+    function readDraft() {
+        if (!draftKey) return null;
+        try { return JSON.parse(localStorage.getItem(draftKey)); } catch (e) { return null; }
+    }
+
+    function cleanOldEditDrafts() {
+        try {
+            const now = Date.now();
+            Object.keys(localStorage).filter(k => k.startsWith(EDIT_DRAFT_PREFIX)).forEach(k => {
+                let d = null;
+                try { d = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+                if (!d || !d.savedAt || now - d.savedAt > EDIT_DRAFT_MAX_AGE) localStorage.removeItem(k);
+            });
+        } catch (e) {}
+    }
 
     window.addEventListener('hashchange', () => {
         saveDraftNow();
@@ -57,12 +122,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             exercises.push({ name: block.querySelector('.ex-name').value, sets });
         });
-        return {
+        const d = {
             title: titleInput ? titleInput.value : '',
             date: dateInput ? dateInput.value : '',
             exercises,
+            unit: window.currentUnit(),
             savedAt: Date.now()
         };
+        if (editId) d.base = editBase;
+        return d;
     }
 
     function draftHasContent(d) {
@@ -73,10 +141,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function saveDraftNow() {
-        if (restoringDraft || !draftKey) return;
+        if (restoringDraft || !draftKey || suppressDraft) return;
         clearTimeout(draftTimer);
         try {
             const d = collectDraft();
+            if (editId) {
+                if (!editLoaded || !dirty) return;
+                if (fingerprint(d) === editBase) localStorage.removeItem(draftKey);
+                else localStorage.setItem(draftKey, JSON.stringify(d));
+                return;
+            }
             if (draftHasContent(d)) localStorage.setItem(draftKey, JSON.stringify(d));
             else localStorage.removeItem(draftKey);
         } catch (e) { console.error('Could not save draft', e); }
@@ -101,26 +175,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (banner) banner.remove();
     }
 
-    function restoreDraft() {
-        let d = null;
-        try { d = JSON.parse(localStorage.getItem(draftKey)); } catch (e) {}
-        if (!draftHasContent(d)) return false;
+    function fillForm(d) {
         restoringDraft = true;
+        exercisesContainer.replaceChildren();
         if (titleInput) titleInput.value = d.title || '';
-        if (dateInput && d.date) dateInput.value = d.date;
+        if (dateInput) dateInput.value = d.date || api.today();
         (d.exercises || []).forEach(ex => addExerciseBlock(ex.name || '', ex.sets));
         restoringDraft = false;
-        showDraftBanner();
+    }
+
+    function restoreDraft() {
+        const d = readDraft();
+        if (!draftHasContent(d)) return false;
+        const unit = window.currentUnit();
+        let note = '';
+        if (d.unit && d.unit !== unit) {
+            convertDraftWeights(d, d.unit, unit);
+            note = ` Weights converted from ${d.unit} to ${unit}.`;
+        }
+        fillForm(d);
+        showDraftBanner(note);
+        if (note) {
+            d.unit = unit;
+            try { localStorage.setItem(draftKey, JSON.stringify(d)); } catch (e) {}
+        }
         return true;
     }
 
-    function showDraftBanner() {
+    function showDraftBanner(note = '') {
         if (!form || document.getElementById('draft-banner')) return;
         const banner = document.createElement('div');
         banner.id = 'draft-banner';
         banner.className = 'draft-banner';
         const text = document.createElement('span');
-        text.textContent = editId ? 'Restored your unsaved changes.' : 'Restored your unsaved workout.';
+        text.textContent = (editId ? 'Restored your unsaved changes.' : 'Restored your unsaved workout.') + note;
         const discard = document.createElement('button');
         discard.type = 'button';
         discard.className = 'btn-tertiary';
@@ -129,6 +217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         discard.addEventListener('click', () => {
             if (!confirm(editId ? 'Undo your unsaved changes to this workout?' : 'Discard this unsaved workout?')) return;
             clearDraft();
+            dirty = false;
             resetForm();
             if (editId) loadEditWorkout();
         });
@@ -185,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         remove.addEventListener('click', () => {
             row.remove();
             renumberSets(block);
+            markDirty();
             saveDraftNow();
         });
 
@@ -258,6 +348,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const hasData = [...block.querySelectorAll('input')].some(i => i.value !== '');
             if (hasData && !confirm('Remove this exercise and its sets?')) return;
             block.remove();
+            markDirty();
             saveDraftNow();
         });
         header.append(group, deleteBtn);
@@ -274,6 +365,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         addSetBtn.addEventListener('click', () => {
             const row = addSet(block);
             startTimer(lastUsedDuration);
+            markDirty();
             saveDraftNow();
             row.querySelector('.set-weight').focus();
         });
@@ -337,6 +429,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (addExerciseBtn) {
         addExerciseBtn.addEventListener('click', () => {
+            markDirty();
             const block = addExerciseBlock();
             block.querySelector('.ex-name').focus();
         });
@@ -345,9 +438,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (form) {
         form.addEventListener('input', (e) => {
             if (e.target && e.target.classList) e.target.classList.remove('input-invalid');
+            if (e.isTrusted) markDirty();
             saveDraft();
         });
-        form.addEventListener('change', saveDraft);
+        form.addEventListener('change', (e) => {
+            if (e.isTrusted && e.target !== presetSelector) markDirty();
+            saveDraft();
+        });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             setFormMessage('');
@@ -422,6 +519,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (editId) {
                     if (editMissing) throw new api.ApiError('This workout no longer exists.', 404, null);
                     await api.put(`/api/workouts/${editId}`, payload, { keepOnLogout: true });
+                    suppressDraft = true;
                     clearDraft();
                     stopTimer();
                     api.flash('Workout updated');
@@ -546,41 +644,87 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (deleteWorkoutBtn) deleteWorkoutBtn.hidden = false;
     }
 
+    function showEditMissing() {
+        editMissing = true;
+        suppressDraft = true;
+        clearDraft();
+        exercisesContainer.replaceChildren();
+        const banner = document.getElementById('draft-banner');
+        if (banner) banner.remove();
+        setFormMessage('This workout no longer exists. It may have been deleted.');
+        if (saveBtn) saveBtn.disabled = true;
+        if (deleteWorkoutBtn) deleteWorkoutBtn.disabled = true;
+    }
+
     async function loadEditWorkout() {
         setFormMessage('Loading workout…', 'success');
+        editLoaded = false;
         let workout;
         try {
             workout = await api.get(`/api/workouts/${editId}`);
         } catch (e) {
-            if (e.status === 401) return;
+            if (e.status === 401) return false;
             if (e.status === 404) {
-                editMissing = true;
-                setFormMessage('This workout no longer exists. It may have been deleted.');
-                if (saveBtn) saveBtn.disabled = true;
-                if (deleteWorkoutBtn) deleteWorkoutBtn.disabled = true;
-            } else {
-                setFormMessage(e.message);
+                showEditMissing();
+                return false;
             }
-            return;
+            const d = readDraft();
+            if (e.status === 0 && draftHasContent(d) && (!d.unit || d.unit === window.currentUnit())) {
+                editBase = d.base || null;
+                editLoaded = true;
+                dirty = true;
+                fillForm(d);
+                showDraftBanner();
+                setFormMessage('No connection. Showing your unsaved changes from this phone.');
+                return false;
+            }
+            setFormMessage(e.message);
+            return false;
         }
         setFormMessage('');
-        restoringDraft = true;
-        exercisesContainer.replaceChildren();
-        if (titleInput) titleInput.value = workout.title || '';
-        if (dateInput) dateInput.value = workout.date || api.today();
-        (workout.exercises || []).forEach(ex => {
-            addExerciseBlock(ex.name, (ex.sets || []).map(st => ({ weight: st.weight, reps: st.reps })));
-        });
-        restoringDraft = false;
+        const base = workoutToDraft(workout);
+        editBase = fingerprint(base);
+        dirty = false;
+        fillForm(base);
+        editLoaded = true;
+        return true;
+    }
+
+    async function initEditForm() {
+        const loaded = await loadEditWorkout();
+        if (!loaded) return;
+        const d = readDraft();
+        if (!d) return;
+        const sameBase = d.base && d.base === editBase;
+        const sameUnit = d.unit === window.currentUnit();
+        if (draftHasContent(d) && sameBase && sameUnit) {
+            fillForm(d);
+            dirty = true;
+            showDraftBanner();
+            return;
+        }
+        localStorage.removeItem(draftKey);
+        if (draftHasContent(d)) {
+            setFormMessage(sameUnit
+                ? 'This workout changed since your unsaved edits, so they were discarded. Showing the saved version.'
+                : 'Your units changed since your unsaved edits, so they were discarded. Showing the saved version.', 'success');
+        }
     }
 
     async function initForm(userId) {
         draftKey = keyFor(userId);
-        if (editId) {
-            if (!restoreDraft()) await loadEditWorkout();
-        } else {
-            restoreDraft();
-        }
+        if (editId) await initEditForm();
+        else restoreDraft();
+    }
+
+    cleanOldEditDrafts();
+
+    if (backLink) {
+        backLink.addEventListener('click', () => {
+            if (!editId) return;
+            suppressDraft = true;
+            clearDraft();
+        });
     }
 
     if (deleteWorkoutBtn) {
@@ -590,6 +734,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             deleteWorkoutBtn.disabled = true;
             try {
                 await api.del(`/api/workouts/${editId}`, { keepOnLogout: true });
+                suppressDraft = true;
                 clearDraft();
                 api.flash('Workout deleted');
                 window.location.href = '/dashboard';
@@ -600,7 +745,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    document.addEventListener('repgod:unitchange', () => {
+    document.addEventListener('repgod:unitchange', (e) => {
+        const from = e.detail && e.detail.from;
+        const to = window.currentUnit();
+        if (from && from !== to) {
+            if (editId && editLoaded && !dirty) {
+                loadEditWorkout();
+                return;
+            }
+            let converted = false;
+            document.querySelectorAll('.set-weight').forEach(w => {
+                if (w.value === '') return;
+                w.value = convertWeightValue(w.value, from, to);
+                converted = true;
+            });
+            if (editId && editBase) {
+                const base = JSON.parse(editBase);
+                base.exercises.forEach(ex => { ex.sets = ex.sets.map(([w, r]) => [convertWeightValue(w, from, to), r]); });
+                editBase = JSON.stringify(base);
+            }
+            if (converted) {
+                setFormMessage(`Your units changed to ${to}. The weights you typed were converted.`, 'success');
+                saveDraftNow();
+            }
+        }
         document.querySelectorAll('.exercise-block').forEach(block => {
             delete block.dataset.lookedUp;
             delete block.dataset.suggestion;

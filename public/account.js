@@ -2,6 +2,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const api = window.api;
 
     const unitButtons = [...document.querySelectorAll('.segmented-btn')];
+
+    document.querySelectorAll('.export-link').forEach(link => {
+        const base = link.getAttribute('href').split('?')[0];
+        const setHref = () => { link.href = `${base}?today=${api.today()}`; };
+        setHref();
+        link.addEventListener('click', setHref);
+    });
     const unitsMessage = document.getElementById('units-message');
     const emailEl = document.getElementById('account-email');
     const usernameField = document.getElementById('password-username');
