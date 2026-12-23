@@ -10,20 +10,44 @@
 window.cachedUser = function () {
     const id = parseInt(localStorage.getItem('repgodUserId'));
     if (!id) return null;
-    return { user_id: id, first_name: localStorage.getItem('repgodFirstName') || '' };
+    return {
+        user_id: id,
+        first_name: localStorage.getItem('repgodFirstName') || '',
+        unit: localStorage.getItem('repgodUnit') === 'kg' ? 'kg' : 'lb'
+    };
+};
+
+window.currentUnit = function () {
+    return localStorage.getItem('repgodUnit') === 'kg' ? 'kg' : 'lb';
+};
+
+window.applyUnitLabels = function (root = document) {
+    const unit = window.currentUnit();
+    root.querySelectorAll('[data-unit-text]').forEach(el => { el.textContent = unit; });
+    root.querySelectorAll('[data-unit-placeholder]').forEach(el => {
+        el.placeholder = el.dataset.unitPlaceholder.replace('{unit}', unit);
+    });
 };
 
 function cacheUser(user) {
+    const before = window.currentUnit();
     localStorage.setItem('repgodUserId', String(user.user_id));
     localStorage.setItem('repgodFirstName', user.first_name || '');
+    localStorage.setItem('repgodUnit', user.unit === 'kg' ? 'kg' : 'lb');
+    if (window.currentUnit() !== before) {
+        window.applyUnitLabels();
+        document.dispatchEvent(new CustomEvent('repgod:unitchange', { detail: { unit: window.currentUnit() } }));
+    }
 }
 
 function clearCachedUser() {
     localStorage.removeItem('repgodUserId');
     localStorage.removeItem('repgodFirstName');
+    localStorage.removeItem('repgodUnit');
 }
 
 window.cacheUser = cacheUser;
+window.clearCachedUser = clearCachedUser;
 
 window.repgodUser = (async function loadUser() {
     if (window.api.onAuthPage()) return null;
@@ -64,15 +88,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    window.applyUnitLabels();
+
     const logoutBtn = document.getElementById('logout-btn');
     if (logoutBtn) logoutBtn.addEventListener('click', () => window.logout());
 
     const nameEls = ['welcome-message', 'user-name-display'].map(id => document.getElementById(id)).filter(Boolean);
     if (nameEls.length) {
         const cached = window.cachedUser();
-        nameEls.forEach(el => { el.textContent = (cached && cached.first_name) || ''; });
+        nameEls.forEach(el => { el.textContent = (cached && cached.first_name) || 'Account'; });
         window.repgodUser.then(user => {
-            if (user) nameEls.forEach(el => { el.textContent = user.first_name || ''; });
+            if (user) nameEls.forEach(el => { el.textContent = user.first_name || 'Account'; });
         });
     }
 });

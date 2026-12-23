@@ -109,6 +109,27 @@
         return `${m}/${d}/${shortYear ? y.slice(-2) : y}`;
     }
 
+    const FLASH_KEY = 'repgodFlash';
+
+    function flash(message, kind = 'success') {
+        try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ message, kind })); } catch (e) {}
+    }
+
+    function showFlash() {
+        let item = null;
+        try {
+            item = JSON.parse(sessionStorage.getItem(FLASH_KEY));
+            sessionStorage.removeItem(FLASH_KEY);
+        } catch (e) {}
+        if (item && item.message) toast(item.message, item.kind);
+    }
+
+    function formatNumber(value) {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return String(value);
+        return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+
     let toastTimer = null;
     function toast(message, kind = 'success') {
         let el = document.getElementById('app-toast');
@@ -129,13 +150,18 @@
         get: (url, options) => request('GET', url, undefined, options),
         post: (url, body, options) => request('POST', url, body === undefined ? {} : body, options),
         put: (url, body, options) => request('PUT', url, body === undefined ? {} : body, options),
-        del: (url, options) => request('DELETE', url, undefined, options),
+        del: (url, options) => request('DELETE', url, options && options.body !== undefined ? options.body : undefined, options),
         ApiError,
         escapeHtml,
         today,
         formatDate,
         toast,
+        flash,
+        formatNumber,
         beginLogout,
         onAuthPage
     };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showFlash);
+    else showFlash();
 })();
