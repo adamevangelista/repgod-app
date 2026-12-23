@@ -6,7 +6,7 @@ import pytest
 
 from sqlalchemy.pool import NullPool
 
-from app import _database_url, _engine_options
+from app import _database_url, _engine_options, db
 from tests.conftest import exercise_ids, log_workout, signup
 
 BENCH = [{'name': 'Bench Press', 'set': 1, 'weight': 135, 'reps': 8}]
@@ -370,6 +370,16 @@ def test_health(client):
     body = resp.get_json()
     assert body['ok'] is True
     assert body['database'] in ('sqlite', 'postgresql')
+
+
+def test_live_does_not_touch_the_database(client, monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError("database was queried")
+    monkeypatch.setattr(db.session, 'execute', fail)
+    resp = client.get('/api/live')
+    assert resp.status_code == 200
+    assert resp.get_json() == {'ok': True}
+    assert resp.headers['Cache-Control'] == 'no-store'
 
 
 def test_cache_headers(client):
