@@ -46,6 +46,7 @@
         <div id="results-area" style="display: none;">
             <hr>
             <div class="chart-header">
+                <div class="chart-title-row">
                 <h2 id="chart-title"></h2>
                 <div class="ex-menu">
                     <button id="exercise-menu-btn" type="button" class="ex-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="exercise-menu" aria-label="More actions">&#8943;</button>
@@ -53,6 +54,7 @@
                         <button type="button" role="menuitem" id="rename-exercise-btn">Rename</button>
                         <button type="button" role="menuitem" id="delete-exercise-btn" class="ex-menu-danger">Delete</button>
                     </div>
+                </div>
                 </div>
                 <button id="open-add-data-btn" type="button" class="btn-secondary">+ Add Data</button>
             </div>
@@ -80,7 +82,7 @@
                 <input type="date" id="add-data-date">
             </div>
             <div class="weight-input-group">
-                <input type="number" id="add-data-weight" placeholder="Weight (lb)" data-unit-placeholder="Weight ({unit})" step="any" min="0" inputmode="decimal" aria-label="Weight">
+                <input type="number" id="add-data-weight" placeholder="Weight (lb)" step="any" min="0" inputmode="decimal" aria-label="Weight">
                 <input type="number" id="add-data-reps" placeholder="Reps" min="0" step="1" inputmode="numeric">
             </div>
             <div id="add-data-message" class="form-message form-message-error" role="alert"></div>

@@ -23,6 +23,7 @@ window.currentUnit = function () {
 
 window.applyUnitLabels = function (root = document) {
     const unit = window.currentUnit();
+    window.shownUnit = unit;
     root.querySelectorAll('[data-unit-text]').forEach(el => { el.textContent = unit; });
     root.querySelectorAll('[data-unit-placeholder]').forEach(el => {
         el.placeholder = el.dataset.unitPlaceholder.replace('{unit}', unit);
@@ -48,6 +49,26 @@ function clearCachedUser() {
 
 window.cacheUser = cacheUser;
 window.clearCachedUser = clearCachedUser;
+
+window.addEventListener('storage', (e) => {
+    if (e.key !== 'repgodUnit' || e.newValue === null) return;
+    const from = e.oldValue === 'kg' ? 'kg' : 'lb';
+    const to = window.currentUnit();
+    if (from === to) return;
+    window.applyUnitLabels();
+    document.dispatchEvent(new CustomEvent('repgod:unitchange', { detail: { unit: to, from } }));
+});
+
+let lastUserCheck = Date.now();
+document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || window.api.onAuthPage() || !window.cachedUser()) return;
+    if (Date.now() - lastUserCheck < 5000) return;
+    lastUserCheck = Date.now();
+    try {
+        const user = await window.api.get('/api/me', { noRedirect: true });
+        if (user) cacheUser(user);
+    } catch (e) {}
+});
 
 window.repgodUser = (async function loadUser() {
     if (window.api.onAuthPage()) return null;

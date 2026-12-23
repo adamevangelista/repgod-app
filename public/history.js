@@ -68,6 +68,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (messageArea) messageArea.textContent = text || '';
     }
 
+    let dataUnit = window.currentUnit();
+
     function closeDataModal() {
         if (dataModal) dataModal.style.display = 'none';
     }
@@ -77,7 +79,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!current) return;
             if (dataExNameDisplay) dataExNameDisplay.textContent = current.name;
             if (dataDateInput) dataDateInput.value = api.today();
-            if (dataWeightInput) dataWeightInput.value = '';
+            dataUnit = window.currentUnit();
+            if (dataWeightInput) {
+                dataWeightInput.value = '';
+                dataWeightInput.placeholder = `Weight (${dataUnit})`;
+                dataWeightInput.setAttribute('aria-label', `Weight in ${dataUnit}`);
+            }
             if (dataRepsInput) dataRepsInput.value = '';
             setDataMessage('');
             if (dataModal) dataModal.style.display = 'flex';
@@ -108,7 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             try {
-                await api.post(`/api/exercises/${current.id}/sets`, { date, weight, reps });
+                await api.post(`/api/exercises/${current.id}/sets`, { date, weight, reps, unit: dataUnit });
                 closeDataModal();
                 api.toast('Set added');
                 loadExerciseHistory(current);

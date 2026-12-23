@@ -11,6 +11,20 @@ document.addEventListener('DOMContentLoaded', () => {
         onClose: () => presetManager.reset()
     });
 
+    let weightUnit = window.currentUnit();
+
+    function showWeightUnit() {
+        if (!weightInput || weightInput.value !== '') return;
+        weightUnit = window.currentUnit();
+        weightInput.placeholder = weightUnit;
+        weightInput.setAttribute('aria-label', `Body weight in ${weightUnit}`);
+    }
+
+    if (weightInput) {
+        showWeightUnit();
+        weightInput.addEventListener('input', () => { if (weightInput.value === '') showWeightUnit(); });
+    }
+
     async function loadWeight() {
         try {
             const data = await api.get('/api/weight');
@@ -34,9 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             try {
-                const saved = await api.post('/api/weight', { weight, date: api.today() });
-                if (currentWeightDisplay) currentWeightDisplay.textContent = api.formatNumber(saved && saved.weight !== undefined ? saved.weight : weight);
+                await api.post('/api/weight', { weight, date: api.today(), unit: weightUnit });
                 weightInput.value = '';
+                showWeightUnit();
+                loadWeight();
                 api.toast('Weight saved');
             } catch (e) { api.toast(e.message, 'error'); }
         });
@@ -353,6 +368,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     document.addEventListener('repgod:unitchange', () => {
+        showWeightUnit();
         loadSummary();
         loadWeight();
         if (openDate) loadDay(openDate);
