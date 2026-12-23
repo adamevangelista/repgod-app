@@ -150,7 +150,7 @@ def test_weight_log_and_history_order(client):
     signup(client)
     assert client.post('/api/weight', json={'weight': 180, 'date': '2026-01-01'}).status_code == 201
     resp = client.post('/api/weight', json={'weight': '178.5', 'date': '2026-02-01'})
-    assert resp.get_json() == {'date': '2026-02-01', 'weight': 178.5}
+    assert resp.get_json() == {'date': '2026-02-01', 'weight': 178.5, 'unit': 'lb'}
     assert client.post('/api/weight', json={'weight': 177}).status_code == 201
     history = client.get('/api/weight').get_json()
     assert [w['weight'] for w in history][-2:] == [178.5, 180]
